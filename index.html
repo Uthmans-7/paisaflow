@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PaisaFlow — Offline Personal Finance & Cashflow Tracker</title>
+  <meta name="description" content="A clean, 100% offline personal finance tracker that clearly shows where your money comes from, where it goes, your wallet balances, budgets, and lent/borrowed money." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">PF</div>
+        <div>
+          <h1 class="brand-title">PaisaFlow</h1>
+          <p class="brand-subtitle">Local &amp; offline personal cashflow</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="month-switcher" role="group" aria-label="Select month">
+          <button id="prev-month-btn" class="icon-btn" type="button" title="Previous month" aria-label="Previous month">&#8592;</button>
+          <button id="current-month-label" class="month-pill" type="button" title="Click to toggle All Time vs Monthly">Dec 2026</button>
+          <button id="next-month-btn" class="icon-btn" type="button" title="Next month" aria-label="Next month">&#8594;</button>
+        </div>
+
+        <select id="currency-select" class="select-compact" aria-label="Currency">
+          <option value="PKR">PKR (Rs.)</option>
+          <option value="USD">USD ($)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+          <option value="AED">AED</option>
+          <option value="INR">INR (₹)</option>
+        </select>
+
+        <button id="theme-toggle-btn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+        <button id="data-menu-btn" class="btn-secondary" type="button">Backup / CSV</button>
+        <button id="open-add-btn" class="btn-primary" type="button">+ Add Entry</button>
+      </div>
+    </header>
+
+    <!-- Demo Banner (shown only while sample data is active) -->
+    <div id="demo-banner" class="demo-banner hidden" role="status">
+      <div class="demo-banner-text">
+        <strong>Sample data loaded</strong> — explore how your income, expenses, wallets, and IOUs connect, then clear it when you're ready to track your own money.
+      </div>
+      <div class="demo-banner-actions">
+        <button id="clear-demo-btn" class="btn-secondary btn-sm" type="button">Start Fresh (Clear Demo)</button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="tab-nav" aria-label="Finance sections">
+      <button class="tab-btn active" data-tab="overview" type="button">Money Flow</button>
+      <button class="tab-btn" data-tab="transactions" type="button">Transactions <span id="tx-count-badge" class="badge">0</span></button>
+      <button class="tab-btn" data-tab="wallets" type="button">Wallets</button>
+      <button class="tab-btn" data-tab="budgets" type="button">Budgets &amp; Bills</button>
+      <button class="tab-btn" data-tab="ious" type="button">Lent &amp; Borrowed <span id="iou-count-badge" class="badge">0</span></button>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- OVERVIEW / MONEY FLOW TAB -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-strip">
+          <article class="kpi-card">
+            <span class="kpi-label">Where it came from (In)</span>
+            <strong id="kpi-income" class="kpi-value text-in">Rs. 0</strong>
+            <span id="kpi-income-sub" class="kpi-meta">0 entries</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Where it went (Out)</span>
+            <strong id="kpi-expense" class="kpi-value text-out">Rs. 0</strong>
+            <span id="kpi-expense-sub" class="kpi-meta">0 entries</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Net Leftover</span>
+            <strong id="kpi-net" class="kpi-value">Rs. 0</strong>
+            <span id="kpi-net-sub" class="kpi-meta">0% saved</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Total Across Wallets</span>
+            <strong id="kpi-total-balance" class="kpi-value">Rs. 0</strong>
+            <span id="kpi-iou-sub" class="kpi-meta">IOU net: Rs. 0</span>
+          </article>
+        </div>
+
+        <!-- Cashflow Visual: Where It Came From -> Where It Went -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Cashflow Map</h2>
+              <p class="panel-desc">Follow every source of money on the left to where it actually ended up on the right.</p>
+            </div>
+            <div class="legend-inline">
+              <span class="legend-item"><i class="dot dot-in"></i>Income</span>
+              <span class="legend-item"><i class="dot dot-out"></i>Expenses</span>
+              <span class="legend-item"><i class="dot dot-save"></i>Saved</span>
+            </div>
+          </div>
+          <div id="flow-diagram-container" class="flow-diagram-wrap"></div>
+        </section>
+
+        <!-- Two-Column Insights & Breakdowns -->
+        <div class="split-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Where It Went — Top Categories</h2>
+                <p class="panel-desc">Sorted from biggest money drain to smallest.</p>
+              </div>
+            </div>
+            <div id="expense-breakdown-list" class="breakdown-list"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Reality Check</h2>
+                <p class="panel-desc">Plain-English summary so nothing sneaks up on you.</p>
+              </div>
+            </div>
+            <ul id="insights-list" class="insights-list"></ul>
+            <div class="divider"></div>
+            <div class="panel-subheader">
+              <h3>Where It Came From</h3>
+            </div>
+            <div id="income-breakdown-list" class="breakdown-list"></div>
+          </section>
+        </div>
+
+        <!-- Recent Activity Preview -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Recent Entries</h2>
+              <p class="panel-desc">Your latest logged movements for this period.</p>
+            </div>
+            <button id="view-all-tx-btn" class="btn-ghost" type="button">View all ledger &#8594;</button>
+          </div>
+          <div id="recent-tx-list" class="tx-list"></div>
+        </section>
+      </section>
+
+      <!-- TRANSACTIONS TAB -->
+      <section id="tab-transactions" class="tab-panel">
+        <section class="panel">
+          <div class="filter-bar">
+            <input id="tx-search" class="input" type="search" placeholder="Search notes, categories, or wallets..." />
+            <select id="tx-filter-type" class="select">
+              <option value="all">All Types</option>
+              <option value="expense">Expenses (-)</option>
+              <option value="income">Income (+)</option>
+              <option value="transfer">Transfers (⇄)</option>
+            </select>
+            <select id="tx-filter-wallet" class="select">
+              <option value="all">All Wallets</option>
+            </select>
+            <select id="tx-filter-category" class="select">
+              <option value="all">All Categories</option>
+            </select>
+          </div>
+          <div id="tx-summary-bar" class="tx-summary-bar"></div>
+          <div id="full-tx-list" class="tx-grouped-list"></div>
+        </section>
+      </section>
+
+      <!-- WALLETS TAB -->
+      <section id="tab-wallets" class="tab-panel">
+        <div class="section-actions">
+          <div>
+            <h2 class="section-heading">Your Wallets &amp; Accounts</h2>
+            <p class="panel-desc">Balances update automatically from your income, expenses, and transfers.</p>
+          </div>
+          <button id="open-wallet-modal-btn" class="btn-primary" type="button">+ Add Wallet</button>
+        </div>
+        <div id="wallets-grid" class="wallets-grid"></div>
+      </section>
+
+      <!-- BUDGETS & BILLS TAB -->
+      <section id="tab-budgets" class="tab-panel">
+        <div class="split-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Monthly Category Budgets</h2>
+                <p class="panel-desc">Set a soft ceiling per category to catch overspending early.</p>
+              </div>
+              <button id="open-budget-modal-btn" class="btn-secondary btn-sm" type="button">+ Set Limit</button>
+            </div>
+            <div id="budgets-list" class="budgets-list"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Recurring Bills &amp; Fixed Income</h2>
+                <p class="panel-desc">Log monthly obligations in one click so nothing gets forgotten.</p>
+              </div>
+              <button id="open-bill-modal-btn" class="btn-secondary btn-sm" type="button">+ Add Recurring</button>
+            </div>
+            <div id="bills-list" class="bills-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- LENT & BORROWED (IOU) TAB -->
+      <section id="tab-ious" class="tab-panel">
+        <div class="kpi-strip kpi-strip-2">
+          <article class="kpi-card">
+            <span class="kpi-label">People Owe You (Receivable)</span>
+            <strong id="iou-lent-total" class="kpi-value text-in">Rs. 0</strong>
+            <span id="iou-lent-count" class="kpi-meta">0 open</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">You Owe Others (Payable)</span>
+            <strong id="iou-borrowed-total" class="kpi-value text-out">Rs. 0</strong>
+            <span id="iou-borrowed-count" class="kpi-meta">0 open</span>
+          </article>
+        </div>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Friends &amp; Split Tracker (Khata)</h2>
+              <p class="panel-desc">Track every small loan or split bill so money doesn't vanish into thin air.</p>
+            </div>
+            <button id="open-iou-modal-btn" class="btn-primary btn-sm" type="button">+ Record Lent / Borrowed</button>
+          </div>
+          <div id="ious-list" class="ious-list"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>100% offline &middot; Saved locally in your browser's storage &middot; Press <kbd>N</kbd> to quick-add</span>
+    </footer>
+  </div>
+
+  <!-- MODAL: ADD / EDIT TRANSACTION -->
+  <div id="tx-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="tx-modal-title">Add Entry</h2>
+        <button class="icon-btn close-modal" data-close="tx-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="tx-form" class="form-stack">
+        <input type="hidden" id="tx-id" />
+        <div class="segmented" role="radiogroup" aria-label="Entry type">
+          <button type="button" class="seg-btn active" data-tx-type="expense">Expense (-)</button>
+          <button type="button" class="seg-btn" data-tx-type="income">Income (+)</button>
+          <button type="button" class="seg-btn" data-tx-type="transfer">Transfer (⇄)</button>
+        </div>
+
+        <div class="form-row">
+          <label class="field">
+            <span>Amount</span>
+            <input id="tx-amount" class="input input-lg" type="number" step="0.01" min="0.01" placeholder="0" required />
+          </label>
+          <label class="field">
+            <span>Date</span>
+            <input id="tx-date" class="input" type="date" required />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label class="field" id="tx-wallet-field">
+            <span id="tx-wallet-label">Wallet</span>
+            <select id="tx-wallet" class="select" required></select>
+          </label>
+          <label class="field hidden" id="tx-to-wallet-field">
+            <span>To Wallet</span>
+            <select id="tx-to-wallet" class="select"></select>
+          </label>
+          <label class="field" id="tx-category-field">
+            <span>Category</span>
+            <select id="tx-category" class="select" required></select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Note / What was it for?</span>
+          <input id="tx-note" class="input" type="text" placeholder="e.g., Chai & paratha, Freelance milestone, Electricity bill" maxlength="120" />
+        </label>
+
+        <div class="modal-footer">
+          <button id="tx-delete-btn" class="btn-danger hidden" type="button">Delete</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="tx-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT WALLET -->
+  <div id="wallet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="wallet-modal-title">Add Wallet</h2>
+        <button class="icon-btn close-modal" data-close="wallet-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="wallet-form" class="form-stack">
+        <input type="hidden" id="wallet-id" />
+        <label class="field">
+          <span>Wallet Name</span>
+          <input id="wallet-name" class="input" type="text" placeholder="e.g., Meezan Bank, SadaPay, Cash Pocket" required maxlength="40" />
+        </label>
+        <div class="form-row">
+          <label class="field">
+            <span>Type</span>
+            <select id="wallet-type" class="select">
+              <option value="Cash">Cash</option>
+              <option value="Bank">Bank Account</option>
+              <option value="Mobile Wallet">Mobile Wallet</option>
+              <option value="Card">Debit / Credit Card</option>
+              <option value="Savings">Savings / Vault</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Starting Balance</span>
+            <input id="wallet-opening" class="input" type="number" step="0.01" value="0" required />
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button id="wallet-delete-btn" class="btn-danger hidden" type="button">Delete</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="wallet-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Wallet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SET BUDGET -->
+  <div id="budget-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="budget-modal-title">Set Monthly Category Limit</h2>
+        <button class="icon-btn close-modal" data-close="budget-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="budget-form" class="form-stack">
+        <label class="field">
+          <span>Expense Category</span>
+          <select id="budget-category" class="select" required></select>
+        </label>
+        <label class="field">
+          <span>Monthly Limit</span>
+          <input id="budget-limit" class="input input-lg" type="number" step="1" min="1" placeholder="15000" required />
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="budget-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Budget</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD RECURRING BILL/INCOME -->
+  <div id="bill-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bill-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="bill-modal-title">Add Recurring Item</h2>
+        <button class="icon-btn close-modal" data-close="bill-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="bill-form" class="form-stack">
+        <label class="field">
+          <span>Title</span>
+          <input id="bill-title" class="input" type="text" placeholder="e.g., Fiber Internet, House Rent, Monthly Salary" required maxlength="50" />
+        </label>
+        <div class="form-row">
+          <label class="field">
+            <span>Type</span>
+            <select id="bill-type" class="select">
+              <option value="expense">Expense (Bill)</option>
+              <option value="income">Income (Salary/Retainer)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Amount</span>
+            <input id="bill-amount" class="input" type="number" step="0.01" min="1" required />
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span>Due Day of Month</span>
+            <input id="bill-day" class="input" type="number" min="1" max="31" value="5" required />
+          </label>
+          <label class="field">
+            <span>Default Wallet</span>
+            <select id="bill-wallet" class="select" required></select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Category</span>
+          <select id="bill-category" class="select" required></select>
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="bill-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Recurring</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD IOU -->
+  <div id="iou-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="iou-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="iou-modal-title">Record Lent or Borrowed Money</h2>
+        <button class="icon-btn close-modal" data-close="iou-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="iou-form" class="form-stack">
+        <div class="segmented" role="radiogroup">
+          <button type="button" class="seg-btn active" data-iou-dir="lent">I Lent (They owe me)</button>
+          <button type="button" class="seg-btn" data-iou-dir="borrowed">I Borrowed (I owe them)</button>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span>Person's Name</span>
+            <input id="iou-person" class="input" type="text" placeholder="e.g., Ali, Hamza" required maxlength="40" />
+          </label>
+          <label class="field">
+            <span>Amount</span>
+            <input id="iou-amount" class="input" type="number" step="0.01" min="1" required />
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span>Date</span>
+            <input id="iou-date" class="input" type="date" required />
+          </label>
+          <label class="field">
+            <span>Note</span>
+            <input id="iou-note" class="input" type="text" placeholder="e.g., Dinner split" maxlength="80" />
+          </label>
+        </div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="iou-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKUP / DATA -->
+  <div id="data-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="data-modal-title">Offline Backup &amp; Export</h2>
+        <button class="icon-btn close-modal" data-close="data-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="data-actions-stack">
+        <p class="panel-desc">Everything stays privately in your browser (`localStorage`). Export a backup anytime before switching browsers or devices.</p>
+        <div class="data-btn-grid">
+          <button id="export-json-btn" class="btn-primary" type="button">Download JSON Backup</button>
+          <button id="export-csv-btn" class="btn-secondary" type="button">Export Ledger as CSV</button>
+          <label class="btn-secondary file-btn">
+            Restore JSON Backup
+            <input id="import-json-input" type="file" accept="application/json" hidden />
+          </label>
+          <button id="load-sample-btn" class="btn-secondary" type="button">Reload Sample Data</button>
+        </div>
+        <div class="divider"></div>
+        <button id="wipe-all-btn" class="btn-danger" type="button">Reset Everything to Empty</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
