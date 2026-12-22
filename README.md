@@ -1,33 +1,30 @@
-# PaisaFlow — Offline Personal Finance & Cashflow Tracker
+# PaisaFlow — Offline Personal Finance & Cashflow Tracker (PWA)
 
-A clean, zero-dependency, 100% offline personal finance web app designed to answer one question clearly at the end of every month: **where did my money come from, and where did it go?**
+A clean, zero-dependency, **installable offline PWA** designed to answer one question clearly at the end of every month: **where did my money come from, and where did it go?**
+
+## Live App & Phone Install (PWA)
+
+- Open **https://uthmans-7.github.io/paisaflow/** on your phone or desktop.
+- **Android / Chrome / Edge:** Tap **Install App** in the top bar (or browser menu → *Add to Home screen*).
+- **iPhone / Safari:** Tap **Share → Add to Home Screen**.
+- Works 100% offline via a local Service Worker (`sw.js`) with all data saved privately in your browser's `localStorage`.
 
 ## Features
 
-- **Cashflow Map ("Where It Came From → Where It Went"):** Visual flow diagram linking every income source to your expense categories and leftover savings.
+- **Safe-to-Spend Daily Limit:** Automatically calculates how much you can safely spend per day for the rest of the month—reserving unlogged recurring bills and comparing spending pace against days elapsed.
+- **Cashflow Map ("Where It Came From → Where It Went"):** Visual flow diagram linking every income source to your expense categories and unspent savings.
+- **6-Month Trend Chart:** Interactive Income vs. Spending vs. Net Savings bars across the last 6 months (click any month to jump straight into its Cashflow Map).
 - **2-Second Quick Add (`N` shortcut):** Log **Income (+)**, **Expenses (-)**, and **Wallet Transfers (⇄)** without transfers faking expenses.
-- **Multi-Wallet Balances:** Track Cash, Bank, Mobile Wallets (SadaPay, EasyPaisa, JazzCash), Cards, and Savings—with a one-click **"Fix Actual Balance"** reconciliation helper.
-- **Monthly Budgets & Recurring Bills:** Set category spending caps and log repeating bills (rent, internet, salary) in one click.
-- **Lent & Borrowed (Khata):** Keep track of split bills and friend loans so money doesn't quietly vanish.
-- **100% Private & Offline:** Stored locally in browser `localStorage`, with one-click **JSON Backup/Restore** and **CSV Export** for Excel/Sheets.
-- **Multi-Currency & Dark Mode:** Supports PKR, USD, EUR, GBP, AED, and INR.
+- **Multi-Wallet Balances & Reconciliation:** Track Cash, Bank, Mobile Wallets (SadaPay, EasyPaisa, JazzCash), Cards, and Savings—with a one-click **Fix Actual Balance** helper.
+- **Monthly Budgets & Recurring Bills:** Set category limits and log repeating bills in one click.
+- **Lent & Borrowed (Khata):** Track split bills and friend loans so money doesn't quietly vanish.
+- **Privacy Blur (`P` shortcut) & Dark Mode:** Hide balances in public with one tap.
+- **Full Data Ownership:** One-click **JSON Backup/Restore** and **CSV Export** for Excel/Sheets.
 
 ## Running Locally
 
-No build step or server required:
-
-1. Open `index.html` directly in any browser, **or**
-2. Serve locally with any static server:
-   ```bash
-   python3 -m http.server 8080
-   ```
-
-## Pushing to GitHub & Hosting on GitHub Pages
+No build step or dependencies required—just open `index.html` in any browser, or run:
 
 ```bash
-git remote add origin https://github.com/<your-username>/paisaflow.git
-git branch -M main
-git push -u origin main
+python3 -m http.server 8080
 ```
-
-To host it privately or publicly on **GitHub Pages**, go to **Settings → Pages → Deploy from branch (`main`, `/ (root)`)**. Because all data stays in each browser's `localStorage`, no backend or database is required.

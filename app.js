@@ -77,17 +77,40 @@
   function buildSampleState() {
     const now = new Date();
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const day = (n) => `${ym}-${String(Math.min(n, 28)).padStart(2, '0')}`;
+    const day = (n, targetYm = ym) => `${targetYm}-${String(Math.min(n, 28)).padStart(2, '0')}`;
 
     const wBank = 'w_bank';
     const wCash = 'w_cash';
     const wMobile = 'w_mobile';
     const wSavings = 'w_savings';
 
+    // Generate 5 prior months of realistic history so the 6-Month Trend chart shines immediately
+    const historicalTxs = [];
+    const pastProfiles = [
+      { offset: -5, inc: 145000, side: 12000, rent: 38000, bills: 13500, groc: 19000, food: 14500, misc: 22000 },
+      { offset: -4, inc: 145000, side: 26000, rent: 38000, bills: 15800, groc: 20500, food: 12800, misc: 19500 },
+      { offset: -3, inc: 145000, side: 18000, rent: 38000, bills: 14900, groc: 18200, food: 16200, misc: 31000 },
+      { offset: -2, inc: 145000, side: 40000, rent: 38000, bills: 13100, groc: 21000, food: 13400, misc: 24000 },
+      { offset: -1, inc: 145000, side: 22000, rent: 38000, bills: 14400, groc: 19800, food: 15100, misc: 27500 },
+    ];
+    pastProfiles.forEach((p) => {
+      const mKey = shiftMonth(ym, p.offset);
+      historicalTxs.push(
+        { id: uid(), type: 'income', amount: p.inc, date: day(1, mKey), walletId: wBank, category: 'Salary', note: 'Monthly salary credit' },
+        { id: uid(), type: 'income', amount: p.side, date: day(14, mKey), walletId: wBank, category: 'Freelance', note: 'Client project milestone' },
+        { id: uid(), type: 'expense', amount: p.rent, date: day(2, mKey), walletId: wBank, category: 'Rent & Housing', note: 'Apartment rent share' },
+        { id: uid(), type: 'expense', amount: p.bills, date: day(6, mKey), walletId: wBank, category: 'Bills & Utilities', note: 'Utilities & internet' },
+        { id: uid(), type: 'expense', amount: p.groc, date: day(9, mKey), walletId: wMobile, category: 'Groceries', note: 'Monthly groceries' },
+        { id: uid(), type: 'expense', amount: p.food, date: day(17, mKey), walletId: wCash, category: 'Food & Dining', note: 'Dining, lunches & chai' },
+        { id: uid(), type: 'expense', amount: p.misc, date: day(23, mKey), walletId: wMobile, category: 'Shopping', note: 'Transport, family & misc' }
+      );
+    });
+
     return {
       isDemo: true,
       currency: 'PKR',
       theme: 'light',
+      privacyBlur: false,
       wallets: [
         { id: wBank, name: 'Main Bank Account', type: 'Bank', openingBalance: 42000 },
         { id: wMobile, name: 'SadaPay / EasyPaisa', type: 'Mobile Wallet', openingBalance: 8500 },
@@ -95,6 +118,7 @@
         { id: wSavings, name: 'Emergency Savings', type: 'Savings', openingBalance: 65000 },
       ],
       transactions: [
+        ...historicalTxs,
         { id: uid(), type: 'income', amount: 145000, date: day(1), walletId: wBank, category: 'Salary', note: 'Monthly salary credit' },
         { id: uid(), type: 'income', amount: 32000, date: day(9), walletId: wBank, category: 'Freelance', note: 'UI design landing page milestone' },
         { id: uid(), type: 'income', amount: 4500, date: day(14), walletId: wMobile, category: 'Refund / Cashback', note: 'Order refund & card cashback' },
@@ -139,6 +163,7 @@
       isDemo: false,
       currency,
       theme,
+      privacyBlur: false,
       wallets: [
         { id: 'w_cash', name: 'Cash', type: 'Cash', openingBalance: 0 },
         { id: 'w_bank', name: 'Bank Account', type: 'Bank', openingBalance: 0 },
@@ -253,6 +278,9 @@
   // ============================================================
   function renderAll() {
     document.documentElement.setAttribute('data-theme', state.theme || 'light');
+    document.documentElement.classList.toggle('privacy-blur', !!state.privacyBlur);
+    const privBtn = document.getElementById('privacy-toggle-btn');
+    if (privBtn) privBtn.classList.toggle('active-toggle', !!state.privacyBlur);
     document.getElementById('currency-select').value = state.currency || 'PKR';
     document.getElementById('current-month-label').textContent = formatMonthLabel(selectedMonth);
     document.getElementById('demo-banner').classList.toggle('hidden', !state.isDemo);
@@ -293,7 +321,7 @@
 
     const netEl = document.getElementById('kpi-net');
     netEl.textContent = formatMoney(net, true);
-    netEl.className = 'kpi-value ' + (net >= 0 ? 'text-in' : 'text-out');
+    netEl.className = 'kpi-value money-val ' + (net >= 0 ? 'text-in' : 'text-out');
     document.getElementById('kpi-net-sub').textContent =
       totalIn > 0
         ? net >= 0
@@ -313,7 +341,9 @@
     const inByCat = groupByCategory(incomeTxs);
     const outByCat = groupByCategory(expenseTxs);
 
+    renderSafeToSpend(totalIn, totalOut);
     renderFlowSVG(inByCat, outByCat, totalIn, totalOut);
+    renderSixMonthTrend();
     renderBreakdownList('expense-breakdown-list', outByCat, totalOut, 'out', 'No expenses recorded for this period.');
     renderBreakdownList('income-breakdown-list', inByCat, totalIn, 'in', 'No income recorded for this period.');
     renderInsights(inByCat, outByCat, totalIn, totalOut, openLent, openBorrowed);
@@ -324,6 +354,181 @@
     } else {
       recentWrap.innerHTML = periodTxs.slice(0, 6).map(renderTxRowHTML).join('');
     }
+  }
+
+  function renderSafeToSpend(totalIn, totalOut) {
+    const amtEl = document.getElementById('safe-daily-amount');
+    const pillEl = document.getElementById('safe-status-pill');
+    const descEl = document.getElementById('safe-formula-desc');
+    const spentPctEl = document.getElementById('pace-spent-pct');
+    const spentBarEl = document.getElementById('pace-spent-bar');
+    const timePctEl = document.getElementById('pace-time-pct');
+    const timeBarEl = document.getElementById('pace-time-bar');
+
+    const now = new Date();
+    const currentYm = todayISO().slice(0, 7);
+    const budgetTotal = Object.values(state.budgets || {}).reduce((s, v) => s + Number(v || 0), 0);
+    const base = totalIn > 0 ? totalIn : budgetTotal;
+    const baseLabel = totalIn > 0 ? 'income' : 'monthly budgets';
+
+    if (selectedMonth === 'ALL') {
+      const net = totalIn - totalOut;
+      amtEl.textContent = formatMoney(net, true);
+      amtEl.className = 'safe-amount money-val ' + (net >= 0 ? 'text-in' : 'text-out');
+      pillEl.textContent = 'All Time';
+      pillEl.className = 'status-pill ' + (net >= 0 ? 'ok' : 'over');
+      descEl.textContent = 'Switch to the current month to see your live daily safe-to-spend allowance.';
+      const spentPct = base > 0 ? Math.round((totalOut / base) * 100) : 0;
+      spentPctEl.textContent = `${spentPct}%`;
+      spentBarEl.style.width = `${Math.min(100, spentPct)}%`;
+      spentBarEl.className = 'bar-fill ' + (spentPct > 100 ? 'out' : spentPct > 80 ? 'warn' : 'in');
+      timePctEl.textContent = '—';
+      timeBarEl.style.width = '0%';
+      return;
+    }
+
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const daysInMonth = new Date(y, m, 0).getDate();
+    const isCurrentMonth = selectedMonth === currentYm;
+    const isPastMonth = selectedMonth < currentYm;
+    const dayElapsed = isCurrentMonth ? now.getDate() : isPastMonth ? daysInMonth : 0;
+    const daysLeft = isCurrentMonth ? Math.max(1, daysInMonth - dayElapsed + 1) : isPastMonth ? 0 : daysInMonth;
+    const timePct = Math.round((dayElapsed / daysInMonth) * 100);
+
+    const upcomingBills = (state.bills || [])
+      .filter((b) => b.type === 'expense' && b.lastLoggedMonth !== selectedMonth)
+      .reduce((s, b) => s + Number(b.amount || 0), 0);
+
+    const committedOut = totalOut + (isPastMonth ? 0 : upcomingBills);
+    const spentPct = base > 0 ? Math.round((committedOut / base) * 100) : 0;
+
+    spentPctEl.textContent = `${spentPct}%`;
+    spentBarEl.style.width = `${Math.min(100, spentPct)}%`;
+    spentBarEl.className = 'bar-fill ' + (spentPct > 100 ? 'out' : spentPct > timePct + 12 ? 'warn' : 'in');
+    timePctEl.textContent = `${timePct}% (${dayElapsed}/${daysInMonth}d)`;
+    timeBarEl.style.width = `${timePct}%`;
+
+    if (base <= 0) {
+      amtEl.textContent = 'Set income or budget';
+      amtEl.className = 'safe-amount money-val';
+      pillEl.textContent = 'Waiting';
+      pillEl.className = 'status-pill warn';
+      descEl.textContent = 'Log your monthly income (or set category limits) to unlock your daily safe-to-spend pace.';
+      return;
+    }
+
+    if (isPastMonth) {
+      const avgDaily = totalOut / daysInMonth;
+      const leftover = base - totalOut;
+      amtEl.textContent = `${formatMoney(avgDaily)} / day avg`;
+      amtEl.className = 'safe-amount money-val ' + (leftover >= 0 ? 'text-in' : 'text-out');
+      pillEl.textContent = leftover >= 0 ? 'Finished under' : 'Overspent';
+      pillEl.className = 'status-pill ' + (leftover >= 0 ? 'ok' : 'over');
+      descEl.textContent = `${formatMonthLabel(selectedMonth)} closed with ${formatMoney(leftover, true)} net across ${daysInMonth} days.`;
+      return;
+    }
+
+    const available = base - totalOut - upcomingBills;
+    if (available <= 0) {
+      amtEl.textContent = `${formatMoney(0)} / day`;
+      amtEl.className = 'safe-amount money-val text-out';
+      pillEl.textContent = 'Over pace';
+      pillEl.className = 'status-pill over';
+      descEl.textContent = `You're ${formatMoney(Math.abs(available))} past your ${baseLabel}${upcomingBills > 0 ? ` (including ${formatMoney(upcomingBills)} in unlogged bills)` : ''}.`;
+    } else {
+      const perDay = available / daysLeft;
+      const aheadOfPace = spentPct > timePct + 12;
+      amtEl.textContent = `${formatMoney(perDay)} / day`;
+      amtEl.className = 'safe-amount money-val ' + (aheadOfPace ? '' : 'text-in');
+      pillEl.textContent = aheadOfPace ? 'Tight pace' : 'On track';
+      pillEl.className = 'status-pill ' + (aheadOfPace ? 'warn' : 'ok');
+      descEl.textContent = `${formatMoney(available)} free${upcomingBills > 0 ? ` (after reserving ${formatMoney(upcomingBills)} for unlogged bills)` : ''} ÷ ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.`;
+    }
+  }
+
+  function renderSixMonthTrend() {
+    const container = document.getElementById('trend-chart-container');
+    const readoutEl = document.getElementById('trend-readout');
+    const anchorYm = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : selectedMonth;
+
+    const months = [];
+    for (let i = -5; i <= 0; i++) {
+      const ym = shiftMonth(anchorYm, i);
+      const txs = state.transactions.filter((t) => monthKeyFromDate(t.date) === ym);
+      const inc = txs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
+      const exp = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+      const [y, m] = ym.split('-').map(Number);
+      const shortLabel = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+      months.push({ ym, shortLabel, fullLabel: formatMonthLabel(ym), inc, exp, net: inc - exp });
+    }
+
+    const maxVal = Math.max(...months.map((m) => Math.max(m.inc, m.exp)), 1);
+    const hasAny = months.some((m) => m.inc > 0 || m.exp > 0);
+    if (!hasAny) {
+      readoutEl.innerHTML = '';
+      container.innerHTML = `<div class="empty-state">Add entries across months to see your 6-month Income vs. Spending trend.</div>`;
+      return;
+    }
+
+    const activeMonth = months.find((m) => m.ym === selectedMonth) || months[months.length - 1];
+    readoutEl.innerHTML = `
+      <span><strong>${escapeHTML(activeMonth.fullLabel)}</strong></span>
+      <span>In: <strong class="text-in">${escapeHTML(formatMoney(activeMonth.inc))}</strong></span>
+      <span>Out: <strong class="text-out">${escapeHTML(formatMoney(activeMonth.exp))}</strong></span>
+      <span>Net: <strong class="${activeMonth.net >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(activeMonth.net, true))}</strong></span>
+    `;
+
+    const W = 720;
+    const H = 215;
+    const padL = 16;
+    const padR = 16;
+    const padT = 22;
+    const padB = 34;
+    const chartH = H - padT - padB;
+    const colW = (W - padL - padR) / months.length;
+    const barW = Math.min(28, colW * 0.25);
+    const barGap = 6;
+
+    const formatShort = (v) => {
+      if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (v >= 1000) return (v / 1000).toFixed(0) + 'k';
+      return String(Math.round(v));
+    };
+
+    let grid = '';
+    [0.5, 1].forEach((ratio) => {
+      const y = padT + chartH * (1 - ratio);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4" />`;
+      grid += `<text x="${padL + 2}" y="${y - 4}" font-size="11" fill="var(--text-faint)">${escapeHTML(formatShort(maxVal * ratio))}</text>`;
+    });
+    grid += `<line x1="${padL}" y1="${padT + chartH}" x2="${W - padR}" y2="${padT + chartH}" stroke="var(--border-strong)" />`;
+
+    let cols = '';
+    months.forEach((m, idx) => {
+      const x0 = padL + idx * colW;
+      const cx = x0 + colW / 2;
+      const inH = m.inc > 0 ? Math.max(4, (m.inc / maxVal) * chartH) : 0;
+      const outH = m.exp > 0 ? Math.max(4, (m.exp / maxVal) * chartH) : 0;
+      const isSelected = m.ym === selectedMonth;
+      const netColor = m.net >= 0 ? 'var(--in)' : 'var(--out)';
+
+      cols += `
+        <g class="trend-col" data-jump-month="${escapeHTML(m.ym)}" role="button" tabindex="0" aria-label="${escapeHTML(m.fullLabel)}: Income ${escapeHTML(formatMoney(m.inc))}, Expense ${escapeHTML(formatMoney(m.exp))}">
+          <rect class="trend-col-bg" x="${x0 + 4}" y="${padT - 6}" width="${colW - 8}" height="${chartH + 34}" rx="8" fill="${isSelected ? 'var(--surface-subtle)' : 'transparent'}" />
+          <rect x="${cx - barW - barGap / 2}" y="${padT + chartH - inH}" width="${barW}" height="${inH}" rx="4" fill="var(--in)" fill-opacity="${isSelected ? '0.95' : '0.72'}" />
+          <rect x="${cx + barGap / 2}" y="${padT + chartH - outH}" width="${barW}" height="${outH}" rx="4" fill="var(--out)" fill-opacity="${isSelected ? '0.95' : '0.72'}" />
+          <text x="${cx}" y="${padT + chartH + 17}" text-anchor="middle" font-size="12" font-weight="${isSelected ? '700' : '500'}" fill="${isSelected ? 'var(--text)' : 'var(--text-muted)'}">${escapeHTML(m.shortLabel)}</text>
+          ${m.inc > 0 || m.exp > 0 ? `<text x="${cx}" y="${padT + chartH - Math.max(inH, outH) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="${netColor}">${m.net >= 0 ? '+' : '-'}${escapeHTML(formatShort(Math.abs(m.net)))}</text>` : ''}
+        </g>
+      `;
+    });
+
+    container.innerHTML = `
+      <svg class="trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="6-month income versus expense trend chart">
+        ${grid}
+        ${cols}
+      </svg>
+    `;
   }
 
   function groupByCategory(txs) {
@@ -932,6 +1137,12 @@
       saveState();
       renderAll();
     });
+    document.getElementById('privacy-toggle-btn').addEventListener('click', () => {
+      state.privacyBlur = !state.privacyBlur;
+      saveState();
+      renderAll();
+      showToast(state.privacyBlur ? 'Privacy blur on.' : 'Amounts visible.');
+    });
 
     // Clear Demo Data
     document.getElementById('clear-demo-btn').addEventListener('click', () => {
@@ -1316,19 +1527,63 @@
       showToast('All data cleared.');
     });
 
-    // Keyboard shortcuts
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
-      } else if (
-        (e.key === 'n' || e.key === 'N') &&
-        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) &&
-        !document.querySelector('.modal-backdrop:not(.hidden)')
-      ) {
-        e.preventDefault();
-        openTxModal();
+    // Jump to clicked month from 6-Month Trend chart
+    document.addEventListener('click', (e) => {
+      const col = e.target.closest('[data-jump-month]');
+      if (col) {
+        selectedMonth = col.dataset.jumpMonth;
+        renderAll();
       }
     });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+      const hasModal = !!document.querySelector('.modal-backdrop:not(.hidden)');
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
+      } else if ((e.key === 'n' || e.key === 'N') && !inField && !hasModal) {
+        e.preventDefault();
+        openTxModal();
+      } else if ((e.key === 'p' || e.key === 'P') && !inField && !hasModal) {
+        e.preventDefault();
+        state.privacyBlur = !state.privacyBlur;
+        saveState();
+        renderAll();
+        showToast(state.privacyBlur ? 'Privacy blur on.' : 'Amounts visible.');
+      }
+    });
+
+    // PWA Install Prompt
+    let deferredPrompt = null;
+    const installBtn = document.getElementById('install-pwa-btn');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installBtn) installBtn.classList.remove('hidden');
+    });
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        installBtn.classList.add('hidden');
+        if (choice && choice.outcome === 'accepted') showToast('PaisaFlow installed!');
+      });
+    }
+    window.addEventListener('appinstalled', () => {
+      if (installBtn) installBtn.classList.add('hidden');
+      showToast('PaisaFlow installed on your device!');
+    });
+  }
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
   }
 
   function downloadFile(filename, content, mime) {
@@ -1344,5 +1599,6 @@
   }
 
   bindEvents();
+  registerServiceWorker();
   renderAll();
 })();

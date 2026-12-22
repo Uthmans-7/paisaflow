@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PaisaFlow — Offline Personal Finance & Cashflow Tracker</title>
   <meta name="description" content="A clean, 100% offline personal finance tracker that clearly shows where your money comes from, where it goes, your wallet balances, budgets, and lent/borrowed money." />
+  <meta name="theme-color" content="#245c49" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="PaisaFlow" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
@@ -38,7 +45,9 @@
           <option value="INR">INR (₹)</option>
         </select>
 
+        <button id="privacy-toggle-btn" class="icon-btn" type="button" title="Blur amounts (Shortcut: P)" aria-label="Toggle privacy blur">👁</button>
         <button id="theme-toggle-btn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+        <button id="install-pwa-btn" class="btn-secondary hidden" type="button">Install App</button>
         <button id="data-menu-btn" class="btn-secondary" type="button">Backup / CSV</button>
         <button id="open-add-btn" class="btn-primary" type="button">+ Add Entry</button>
       </div>
@@ -70,25 +79,53 @@
         <div class="kpi-strip">
           <article class="kpi-card">
             <span class="kpi-label">Where it came from (In)</span>
-            <strong id="kpi-income" class="kpi-value text-in">Rs. 0</strong>
+            <strong id="kpi-income" class="kpi-value money-val text-in">Rs. 0</strong>
             <span id="kpi-income-sub" class="kpi-meta">0 entries</span>
           </article>
           <article class="kpi-card">
             <span class="kpi-label">Where it went (Out)</span>
-            <strong id="kpi-expense" class="kpi-value text-out">Rs. 0</strong>
+            <strong id="kpi-expense" class="kpi-value money-val text-out">Rs. 0</strong>
             <span id="kpi-expense-sub" class="kpi-meta">0 entries</span>
           </article>
           <article class="kpi-card">
             <span class="kpi-label">Net Leftover</span>
-            <strong id="kpi-net" class="kpi-value">Rs. 0</strong>
+            <strong id="kpi-net" class="kpi-value money-val">Rs. 0</strong>
             <span id="kpi-net-sub" class="kpi-meta">0% saved</span>
           </article>
           <article class="kpi-card">
             <span class="kpi-label">Total Across Wallets</span>
-            <strong id="kpi-total-balance" class="kpi-value">Rs. 0</strong>
+            <strong id="kpi-total-balance" class="kpi-value money-val">Rs. 0</strong>
             <span id="kpi-iou-sub" class="kpi-meta">IOU net: Rs. 0</span>
           </article>
         </div>
+
+        <!-- Safe-to-Spend Daily Limit -->
+        <section id="safe-to-spend-panel" class="safe-strip" aria-label="Safe to spend daily limit">
+          <div class="safe-left">
+            <div class="safe-eyebrow">Safe-to-Spend Daily Pace</div>
+            <div class="safe-headline-row">
+              <strong id="safe-daily-amount" class="safe-amount money-val">Rs. 0 / day</strong>
+              <span id="safe-status-pill" class="status-pill ok">On track</span>
+            </div>
+            <p id="safe-formula-desc" class="safe-desc">Calculating remaining days and upcoming bills...</p>
+          </div>
+          <div class="safe-right">
+            <div class="pace-row">
+              <span>Spending used</span>
+              <strong id="pace-spent-pct">0%</strong>
+            </div>
+            <div class="bar-track">
+              <div id="pace-spent-bar" class="bar-fill in" style="width: 0%"></div>
+            </div>
+            <div class="pace-row">
+              <span>Month elapsed</span>
+              <strong id="pace-time-pct">0%</strong>
+            </div>
+            <div class="bar-track">
+              <div id="pace-time-bar" class="bar-fill time" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
 
         <!-- Cashflow Visual: Where It Came From -> Where It Went -->
         <section class="panel">
@@ -104,6 +141,18 @@
             </div>
           </div>
           <div id="flow-diagram-container" class="flow-diagram-wrap"></div>
+        </section>
+
+        <!-- 6-Month Cashflow Trend -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">6-Month Trend</h2>
+              <p id="trend-subtitle" class="panel-desc">Click any month bar to jump straight into that month's Cashflow Map.</p>
+            </div>
+            <div id="trend-readout" class="trend-readout money-val"></div>
+          </div>
+          <div id="trend-chart-container" class="flow-diagram-wrap"></div>
         </section>
 
         <!-- Two-Column Insights & Breakdowns -->
