@@ -20,6 +20,7 @@ import {
   hashPin,
   pinWaitMs,
 } from '../../storage/crypto.js';
+import { clearReceipts } from '../../storage/receipts.js';
 import { buildEmptyState, buildSampleState, migrateState } from '../../storage/schema.js';
 import { closeModal, downloadFile, escapeHTML, moneyText, openModal, showToast } from '../dom.js';
 
@@ -552,17 +553,22 @@ export function bindSecurityReportEvents() {
     showToast('Sample data loaded.');
   });
 
-  document.getElementById('wipe-all-btn')?.addEventListener('click', () => {
+  document.getElementById('wipe-all-btn')?.addEventListener('click', async () => {
     if (
       !confirm(
-        'Delete all entries, budgets, bills, and IOUs? This cannot be undone unless you downloaded a backup.'
+        'Delete all entries, budgets, bills, IOUs, and receipt photos? This cannot be undone unless you downloaded a backup, and backups do not include the photos.'
       )
     ) {
       return;
     }
     closeModal('data-modal');
+    store.clearRecoveryCopies();
     store.replaceState(buildEmptyState(store.state.currency, store.state.theme));
-    showToast('All data cleared.');
+    showToast(
+      (await clearReceipts())
+        ? 'All data cleared.'
+        : 'Entries cleared, but the receipt photos could not be removed.'
+    );
   });
 
   document.getElementById('lock-now-btn')?.addEventListener('click', lockApp);
