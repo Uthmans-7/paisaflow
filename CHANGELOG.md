@@ -4,6 +4,13 @@ All notable releases, feature waves, and architecture phases for **PaisaFlow** a
 
 ---
 
+## [QA Fixes: Data Safety & Phone Use] — 2026-12-23
+- Data safety: two open tabs no longer overwrite each other, data that cannot be read is kept for download instead of being replaced by demo data, and a full or blocked storage shows a warning.
+- Deleting a Khata record, bill, preset, rule, goal, asset or debt offers Undo. Restoring a backup asks first and offers Undo. A CSV export no longer counts as a backup.
+- Phones: Khata and bill cards fit the screen, the Flow tab no longer scrolls sideways on small phones, and the back button closes the open form or tab (`src/ui/backNav.js`).
+- A half-typed form asks before it is thrown away by a tap outside, a swipe, Escape or the back button.
+- Bumped Service Worker cache to `paisaflow-shell-v10` and expanded automated tests to 24.
+
 ## [Phase 2 — Mobile-Native Overhaul] (`9648612`) — 2026-12-23
 - Added slide-up mobile bottom-sheet modals with top drag handle, swipe-down header dismissal, and sticky Save footers (`src/ui/mobile.js`, `styles/responsive.css`).
 - Upgraded mobile KPI strips to a compact **2×2 grid** with fluid `clamp()` sizing.
