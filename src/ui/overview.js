@@ -9,6 +9,7 @@ import { detectPossibleDuplicates, detectSpendingSpikes } from '../domain/analyt
 import {
   billAmountPrimary,
   billOccurrences,
+  computeBudgetUsage,
   getBudgetCfg,
   getDueBillPayments,
   isBillLogged,
@@ -430,12 +431,9 @@ function renderInsights(outByCat, totalIn, totalOut, openLent, openBorrowed, per
     lines.push(`<strong>Friends / Khata:</strong> ${parts.join(' and ')}.`);
   }
 
-  const overBudgets = [];
-  Object.entries(state.budgets || {}).forEach(([cat, rawVal]) => {
-    const { limit } = getBudgetCfg(rawVal);
-    const spent = (outByCat.find((x) => x.name === cat) || { amount: 0 }).amount;
-    if (limit > 0 && spent > limit) overBudgets.push(cat);
-  });
+  const overBudgets = computeBudgetUsage(state, periodTxs, ui.selectedMonth)
+    .filter((u) => u.effectiveLimit > 0 && u.spent > u.effectiveLimit)
+    .map((u) => u.category);
   if (overBudgets.length > 0) {
     lines.push(
       `<strong>Over budget:</strong> ${escapeHTML(overBudgets.join(', '))} crossed your monthly limit.`
