@@ -12,7 +12,7 @@ import { formatMoney, formatMoneyIn } from '../domain/money.js';
 import { computeNetWorthSummary, estimateZakat, simulateDebtPayoff } from '../domain/wealth.js';
 import { store } from '../state/store.js';
 import { renderNetWorthChart } from './charts.js';
-import { closeModal, escapeHTML, openModal, showToast } from './dom.js';
+import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
 
 export function renderWalletsTab() {
   const { state } = store;
@@ -484,10 +484,8 @@ export function bindWealthEvents() {
 
   document.getElementById('asset-delete-btn')?.addEventListener('click', () => {
     const id = /** @type {HTMLInputElement} */ (document.getElementById('asset-id')).value;
-    store.state.assets = store.state.assets.filter((x) => x.id !== id);
     closeModal('asset-modal');
-    store.commit();
-    showToast('Asset removed.');
+    removeWithUndo('assets', id, (x) => `"${x.name}"`);
   });
 
   document.getElementById('debt-form')?.addEventListener('submit', (e) => {
@@ -518,10 +516,8 @@ export function bindWealthEvents() {
 
   document.getElementById('debt-delete-btn')?.addEventListener('click', () => {
     const id = /** @type {HTMLInputElement} */ (document.getElementById('debt-id')).value;
-    store.state.debts = store.state.debts.filter((x) => x.id !== id);
     closeModal('debt-modal');
-    store.commit();
-    showToast('Debt removed.');
+    removeWithUndo('debts', id, (x) => `"${x.name}"`);
   });
 
   document.getElementById('payoff-extra-input')?.addEventListener('input', renderPayoffComparison);
@@ -563,10 +559,8 @@ export function bindWealthEvents() {
 
   document.getElementById('goal-delete-btn')?.addEventListener('click', () => {
     const id = /** @type {HTMLInputElement} */ (document.getElementById('goal-id')).value;
-    store.state.goals = store.state.goals.filter((g) => g.id !== id);
     closeModal('goal-modal');
-    store.commit();
-    showToast('Goal deleted.');
+    removeWithUndo('goals', id, (x) => `"${x.name}"`);
   });
 
   document.getElementById('goal-contrib-form')?.addEventListener('submit', (e) => {

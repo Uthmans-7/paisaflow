@@ -18,6 +18,7 @@ import {
   openModal,
   populateCategorySelect,
   populateWalletSelect,
+  removeWithUndo,
   showToast,
 } from './dom.js';
 
@@ -288,8 +289,14 @@ export function bindBudgetsEvents() {
 
     const delBudget = target.closest('[data-delete-budget]');
     if (delBudget) {
-      delete store.state.budgets[delBudget.getAttribute('data-delete-budget') || ''];
+      const cat = delBudget.getAttribute('data-delete-budget') || '';
+      const removed = store.state.budgets[cat];
+      delete store.state.budgets[cat];
       store.commit();
+      showToast(`Removed budget for "${cat}".`, () => {
+        store.state.budgets[cat] = removed;
+        store.commit();
+      });
       return;
     }
 
@@ -327,10 +334,7 @@ export function bindBudgetsEvents() {
 
     const delBill = target.closest('[data-delete-bill]');
     if (delBill) {
-      store.state.bills = store.state.bills.filter(
-        (x) => x.id !== delBill.getAttribute('data-delete-bill')
-      );
-      store.commit();
+      removeWithUndo('bills', delBill.getAttribute('data-delete-bill'), (x) => `"${x.title}"`);
     }
   });
 }

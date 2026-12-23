@@ -155,6 +155,26 @@ export function duplicateTransaction(txId) {
 }
 
 /**
+ * Remove an item from one of the state's lists, with an Undo toast that puts it back in place.
+ * @param {'ious' | 'bills' | 'presets' | 'rules' | 'goals' | 'assets' | 'debts'} listKey
+ * @param {string | null} id
+ * @param {(item: any) => string} describe
+ * @param {() => void} [afterChange] extra re-render, e.g. for an open modal
+ */
+export function removeWithUndo(listKey, id, describe, afterChange = () => {}) {
+  const idx = store.state[listKey].findIndex((x) => x.id === id);
+  if (idx === -1) return;
+  const [removed] = store.state[listKey].splice(idx, 1);
+  store.commit();
+  afterChange();
+  showToast(`Deleted ${describe(removed)}.`, () => {
+    store.state[listKey].splice(idx, 0, removed);
+    store.commit();
+    afterChange();
+  });
+}
+
+/**
  * Delete a transaction by ID with an Undo toast.
  * @param {string} txId
  */
