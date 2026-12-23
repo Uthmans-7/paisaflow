@@ -222,6 +222,7 @@ export function duplicateTransaction(txId) {
     date: todayISO(),
     tags: [...(orig.tags || [])],
     splits: orig.splits ? orig.splits.map((s) => ({ ...s })) : undefined,
+    hasReceipt: undefined, // The photo belongs to the original purchase
   };
   store.state.transactions.push(copy);
   store.showCycleOf(copy.date);
