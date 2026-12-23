@@ -4,7 +4,7 @@ import { detectPossibleDuplicates, detectSpendingSpikes } from '../src/domain/an
 import {
   billMonthlyEquivalent,
   computeBudgetUsage,
-  getDueRecurringBills,
+  getDueBillPayments,
 } from '../src/domain/budgets.js';
 import { getMonthCycleBounds } from '../src/domain/dates.js';
 import { buildKhataReminderMessage, iouRemaining } from '../src/domain/khata.js';
@@ -161,9 +161,9 @@ describe('Domain: Payday Cycle, Rollover Budgets & Due Bills', () => {
       },
     ];
     assert.equal(billMonthlyEquivalent(state, state.bills[2]), 1000);
-    const dueOn10th = getDueRecurringBills(state, new Date(2026, 11, 10));
+    const dueOn10th = getDueBillPayments(state, new Date(2026, 11, 10));
     assert.deepEqual(
-      dueOn10th.map((b) => b.id),
+      dueOn10th.map((d) => d.bill.id),
       ['b2']
     );
   });

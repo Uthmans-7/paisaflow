@@ -8,17 +8,13 @@
 import { detectPossibleDuplicates, detectSpendingSpikes } from '../domain/analytics.js';
 import {
   billAmountPrimary,
+  billOccurrences,
   getBudgetCfg,
-  getDueRecurringBills,
-  isBillDueInMonth,
+  getDueBillPayments,
+  isBillLogged,
+  markBillLogged,
 } from '../domain/budgets.js';
-import {
-  calendarMonthInCycle,
-  daysBetween,
-  formatMonthLabel,
-  todayISO,
-  uid,
-} from '../domain/dates.js';
+import { daysBetween, formatMonthLabel, todayISO, uid } from '../domain/dates.js';
 import { computeWalletBalances, getTopMerchants, groupByCategory } from '../domain/ledger.js';
 import { iouRemaining } from '../domain/khata.js';
 import {
@@ -37,7 +33,7 @@ import {
   renderSixMonthTrend,
   renderSpendingHeatmap,
 } from './charts.js';
-import { escapeHTML, removeWithUndo, renderTxRowHTML, showToast } from './dom.js';
+import { escapeHTML, removeWithUndo, renderTxRowHTML, showToast, snapshotForUndo } from './dom.js';
 
 /**
  * Render the entire Overview (Money Flow) tab.
@@ -155,18 +151,18 @@ export function renderDueBillsBanner() {
   const banner = document.getElementById('due-bills-banner');
   const text = document.getElementById('due-bills-text');
   if (!banner || !text) return;
-  const dueList = getDueRecurringBills(state);
+  const dueList = getDueBillPayments(state);
   if (!dueList.length || ui.dueBillsDismissed) {
     banner.classList.add('hidden');
     return;
   }
   const expTotal = dueList
-    .filter((b) => b.type === 'expense')
-    .reduce((s, b) => s + billAmountPrimary(state, b), 0);
+    .filter(({ bill }) => bill.type === 'expense')
+    .reduce((s, { bill }) => s + billAmountPrimary(state, bill), 0);
   const names =
     dueList
       .slice(0, 2)
-      .map((b) => b.title)
+      .map(({ bill }) => bill.title)
       .join(', ') + (dueList.length > 2 ? ` +${dueList.length - 2} more` : '');
   text.innerHTML = `<strong>${dueList.length} recurring ${dueList.length === 1 ? 'item' : 'items'} due now/soon:</strong> ${escapeHTML(names)}${expTotal > 0 ? ` (<strong class="money-val">${escapeHTML(formatMoney(state, expTotal))}</strong>)` : ''}.`;
   banner.classList.remove('hidden');
@@ -174,38 +170,26 @@ export function renderDueBillsBanner() {
 
 function logAllDueBills() {
   const { state } = store;
-  const dueList = getDueRecurringBills(state);
+  const dueList = getDueBillPayments(state);
   if (!dueList.length) return;
-  const curYm = todayISO().slice(0, 7);
-  const createdIds = new Set();
-  const prevMonths = dueList.map((b) => ({ id: b.id, prev: b.lastLoggedMonth }));
-  dueList.forEach((b) => {
-    const txId = uid();
-    createdIds.add(txId);
-    const dayStr = String(Math.min(Number(b.dueDay) || 1, 28)).padStart(2, '0');
+  const undo = snapshotForUndo(['transactions', 'bills']);
+  dueList.forEach(({ bill, date }) => {
     state.transactions.push({
-      id: txId,
-      type: b.type,
-      amount: Number(b.amount) || 0,
-      date: `${curYm}-${dayStr}`,
-      walletId: b.walletId,
-      category: b.category,
-      note: b.title,
+      id: uid(),
+      type: bill.type,
+      amount: Number(bill.amount) || 0,
+      date,
+      walletId: bill.walletId,
+      category: bill.category,
+      note: bill.title,
       tags: ['fixed'],
     });
-    b.lastLoggedMonth = curYm;
+    markBillLogged(bill, date);
   });
   store.commit();
   showToast(
     `Logged ${dueList.length} due recurring ${dueList.length === 1 ? 'item' : 'items'}!`,
-    () => {
-      store.state.transactions = store.state.transactions.filter((t) => !createdIds.has(t.id));
-      prevMonths.forEach(({ id, prev }) => {
-        const b = store.state.bills.find((x) => x.id === id);
-        if (b) b.lastLoggedMonth = prev;
-      });
-      store.commit();
-    }
+    undo
   );
 }
 
@@ -260,11 +244,13 @@ function renderSafeToSpend(totalIn, totalOut) {
   const timePct = Math.round((dayElapsed / daysInMonth) * 100);
 
   const upcomingBills = (state.bills || [])
-    .filter((b) => {
-      const ym = calendarMonthInCycle(ui.selectedMonth, b.dueDay, state.paydayStartDay || 1);
-      return b.type === 'expense' && b.lastLoggedMonth !== ym && isBillDueInMonth(b, ym);
-    })
-    .reduce((s, b) => s + billAmountPrimary(state, b), 0);
+    .filter((b) => b.type === 'expense')
+    .reduce((sum, b) => {
+      const unpaid = billOccurrences(b, activeRange.start || '', activeRange.end || '').filter(
+        (date) => !isBillLogged(b, date)
+      );
+      return sum + unpaid.length * billAmountPrimary(state, b);
+    }, 0);
 
   const committedOut = totalOut + (isPastMonth ? 0 : upcomingBills);
   const spentPct = base > 0 ? Math.round((committedOut / base) * 100) : 0;

@@ -9,7 +9,7 @@
  * - Category 6-Month Trend Drill-Down Modal
  */
 
-import { billAmountPrimary, isBillDueInMonth } from '../domain/budgets.js';
+import { billAmountPrimary, billOccurrences, isBillLogged } from '../domain/budgets.js';
 import {
   formatDateHeading,
   formatMonthLabel,
@@ -373,15 +373,11 @@ export function renderCashflowForecast(currentTotalBalance) {
   for (let offset = 0; offset <= 30; offset++) {
     const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-    const ym = iso.slice(0, 7);
-    const dayOfMonth = dt.getDate();
 
     if (offset > 0) {
       if (ui.forecastIncludeAvgSpend && avgDailyVar > 0) running -= avgDailyVar;
       (state.bills || []).forEach((b) => {
-        const daysInM = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
-        const effectiveDue = Math.min(Number(b.dueDay) || 1, daysInM);
-        if (effectiveDue === dayOfMonth && b.lastLoggedMonth !== ym && isBillDueInMonth(b, ym)) {
+        if (billOccurrences(b, iso, iso).length && !isBillLogged(b, iso)) {
           const amount = billAmountPrimary(state, b);
           const delta = b.type === 'income' ? amount : -amount;
           running += delta;

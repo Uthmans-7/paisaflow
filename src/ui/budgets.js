@@ -5,12 +5,17 @@
 
 import {
   billMonthlyEquivalent,
+  billOccurrences,
   computeBudgetUsage,
   getBillDueMonth,
+  getBillDueWeekday,
   getBudgetCfg,
   getNextBillDue,
+  isBillLogged,
+  markBillLogged,
 } from '../domain/budgets.js';
 import {
+  addDays,
   calendarMonthInCycle,
   formatDateHeading,
   formatMonthLabel,
@@ -34,6 +39,8 @@ import {
   removeWithUndo,
   showToast,
 } from './dom.js';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /**
  * Render Budgets (with Rollover Envelopes) & Recurring Subscriptions Audit tab.
@@ -110,7 +117,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
   } else {
     billWrap.innerHTML = state.bills
       .map((b) => {
-        const loggedThisMonth = b.lastLoggedMonth === billMonthInView(b);
+        const isLogged = isBillLogged(b, billDateInView(b));
         const hist = b.priceHistory || [];
         let hikePill = '';
         if (hist.length >= 2) {
@@ -124,7 +131,9 @@ export function renderBudgetsAndBillsTab(periodTxs) {
         const isLongCycle = b.cycle === 'quarterly' || b.cycle === 'yearly';
         const dueText = isLongCycle
           ? `Next due ${formatDateHeading(getNextBillDue(b).date)}`
-          : `Day ${b.dueDay}`;
+          : b.cycle === 'weekly'
+            ? `Every ${WEEKDAYS[getBillDueWeekday(b)]}`
+            : `Day ${b.dueDay}`;
         const eqMo =
           b.cycle && b.cycle !== 'monthly'
             ? ` · ${formatMoney(state, billMonthlyEquivalent(state, b))}/mo`
@@ -139,7 +148,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
               <div class="item-actions">
                 <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(b.amount, getWalletCurrency(state, b.walletId)))}</strong>
                 ${
-                  loggedThisMonth
+                  isLogged
                     ? `<span class="status-pill ok">Logged</span>`
                     : `<button class="btn-secondary btn-sm" data-log-bill="${escapeHTML(b.id)}" type="button">Log</button>`
                 }
@@ -155,22 +164,33 @@ export function renderBudgetsAndBillsTab(periodTxs) {
 }
 
 /**
- * Calendar month in which a bill falls for the month or payday cycle on screen.
+ * Date of the payment that the Log button is for: the oldest unpaid week of a weekly bill,
+ * otherwise the due day in the month or payday cycle on screen.
  * @param {any} bill
  * @returns {string}
  */
-function billMonthInView(bill) {
+function billDateInView(bill) {
   const { state, ui } = store;
-  if (ui.selectedMonth === 'ALL') return todayISO().slice(0, 7);
-  return calendarMonthInCycle(ui.selectedMonth, bill.dueDay, state.paydayStartDay || 1);
+  const today = todayISO();
+  if (bill.cycle === 'weekly') {
+    const week = billOccurrences(bill, addDays(today, -27), addDays(today, 6));
+    return week.find((date) => !isBillLogged(bill, date)) || week.at(-1) || today;
+  }
+  const ym =
+    ui.selectedMonth === 'ALL'
+      ? today.slice(0, 7)
+      : calendarMonthInCycle(ui.selectedMonth, bill.dueDay, state.paydayStartDay || 1);
+  return `${ym}-${String(Math.min(bill.dueDay, 28)).padStart(2, '0')}`;
 }
 
-/** Only quarterly and yearly bills need to know their month. */
-function syncBillMonthField() {
+/** Weekly bills need a weekday, the others a day, and quarterly and yearly ones also a month. */
+function syncBillDueFields() {
   const cycle = /** @type {HTMLSelectElement} */ (document.getElementById('bill-cycle')).value;
   document
     .getElementById('bill-month-field')
     ?.classList.toggle('hidden', cycle !== 'quarterly' && cycle !== 'yearly');
+  document.getElementById('bill-day-field')?.classList.toggle('hidden', cycle === 'weekly');
+  document.getElementById('bill-weekday-field')?.classList.toggle('hidden', cycle !== 'weekly');
 }
 
 export function openBillModal(existing = null) {
@@ -211,7 +231,10 @@ export function openBillModal(existing = null) {
   /** @type {HTMLSelectElement} */ (document.getElementById('bill-month')).value = String(
     (existing && getBillDueMonth(existing)) || Number(todayISO().slice(5, 7))
   );
-  syncBillMonthField();
+  /** @type {HTMLSelectElement} */ (document.getElementById('bill-weekday')).value = String(
+    existing?.cycle === 'weekly' ? getBillDueWeekday(existing) : new Date().getDay()
+  );
+  syncBillDueFields();
   openModal('bill-modal');
 }
 
@@ -262,7 +285,7 @@ export function bindBudgetsEvents() {
   });
 
   document.getElementById('open-bill-modal-btn')?.addEventListener('click', () => openBillModal());
-  document.getElementById('bill-cycle')?.addEventListener('change', syncBillMonthField);
+  document.getElementById('bill-cycle')?.addEventListener('change', syncBillDueFields);
   document.getElementById('bill-type')?.addEventListener('change', (e) => {
     populateCategorySelect(
       /** @type {HTMLSelectElement} */ (document.getElementById('bill-category')),
@@ -290,6 +313,9 @@ export function bindBudgetsEvents() {
     const dueMonth = Number(
       /** @type {HTMLSelectElement} */ (document.getElementById('bill-month')).value
     );
+    const dueWeekday = Number(
+      /** @type {HTMLSelectElement} */ (document.getElementById('bill-weekday')).value
+    );
     const walletId = /** @type {HTMLSelectElement} */ (document.getElementById('bill-wallet'))
       .value;
     const category = /** @type {HTMLSelectElement} */ (document.getElementById('bill-category'))
@@ -312,6 +338,7 @@ export function bindBudgetsEvents() {
           amount,
           dueDay,
           dueMonth,
+          dueWeekday,
           walletId,
           category,
         });
@@ -326,6 +353,7 @@ export function bindBudgetsEvents() {
         amount,
         dueDay,
         dueMonth,
+        dueWeekday,
         walletId,
         category,
         lastLoggedMonth: '',
@@ -366,8 +394,7 @@ export function bindBudgetsEvents() {
     if (logBill) {
       const b = store.state.bills.find((x) => x.id === logBill.getAttribute('data-log-bill'));
       if (!b) return;
-      const targetMonth = billMonthInView(b);
-      const dateStr = `${targetMonth}-${String(Math.min(b.dueDay, 28)).padStart(2, '0')}`;
+      const dateStr = billDateInView(b);
       store.state.transactions.push({
         id: uid(),
         type: b.type,
@@ -378,9 +405,11 @@ export function bindBudgetsEvents() {
         note: b.title,
         tags: ['fixed'],
       });
-      b.lastLoggedMonth = targetMonth;
+      markBillLogged(b, dateStr);
       store.commit();
-      showToast(`Logged "${b.title}" into ${formatMonthLabel(targetMonth)}.`);
+      showToast(
+        `Logged "${b.title}" ${b.cycle === 'weekly' ? `for ${formatDateHeading(dateStr)}` : `into ${formatMonthLabel(dateStr.slice(0, 7))}`}.`
+      );
       return;
     }
 

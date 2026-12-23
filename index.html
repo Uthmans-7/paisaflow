@@ -819,9 +819,21 @@
             <span>Amount (per cycle)</span>
             <input id="bill-amount" class="input" type="number" inputmode="decimal" step="0.01" min="1" required />
           </label>
-          <label class="field">
+          <label id="bill-day-field" class="field">
             <span>Due Day of Month (1–31)</span>
             <input id="bill-day" class="input" type="number" inputmode="numeric" min="1" max="31" value="5" required />
+          </label>
+          <label id="bill-weekday-field" class="field hidden">
+            <span>Due Every</span>
+            <select id="bill-weekday" class="select">
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5">Friday</option>
+              <option value="6">Saturday</option>
+              <option value="0">Sunday</option>
+            </select>
           </label>
         </div>
         <label id="bill-month-field" class="field hidden">

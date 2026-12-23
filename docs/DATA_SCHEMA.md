@@ -116,6 +116,7 @@ Keyed by expense category name inside `state.budgets`:
 }
 ```
 - `cycle`: `"weekly" | "monthly" | "quarterly" | "yearly"`.
+- `dueWeekday` (0 Sunday to 6 Saturday) and `lastLoggedDate`: used by weekly bills only. Older bills without `dueWeekday` use the weekday they were added.
 - `dueMonth`: 1 to 12, used by quarterly and yearly bills only. Older bills without it use the month they were added.
 
 ### Khata / IOU Record

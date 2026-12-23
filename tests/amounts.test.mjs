@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getDueRecurringBills, getNextBillDue, isBillDueInMonth } from '../src/domain/budgets.js';
+import { getDueBillPayments, getNextBillDue, isBillDueInMonth } from '../src/domain/budgets.js';
 import { calendarMonthInCycle, cycleMonthFor, getActiveDateRange } from '../src/domain/dates.js';
 import { buildKhataPaymentTx } from '../src/domain/khata.js';
 import { computeWalletBalances, mergeWallet } from '../src/domain/ledger.js';
@@ -182,7 +182,7 @@ describe('Bug 11: yearly and quarterly bills come due only in their month', () =
   });
   it('is left out of Log All Due in other months', () => {
     const state = stateWith({ bills: [yearly, { id: 'm', cycle: 'monthly', dueDay: 20 }] });
-    const ids = (date) => getDueRecurringBills(state, date).map((b) => b.id);
+    const ids = (date) => getDueBillPayments(state, date).map((d) => d.bill.id);
     assert.deepEqual(ids(new Date(2026, 11, 23)), ['m']);
     assert.deepEqual(ids(new Date(2027, 2, 23)), ['y', 'm']);
   });
