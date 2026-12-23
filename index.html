@@ -67,7 +67,7 @@
     <nav class="tab-nav" aria-label="Finance sections">
       <button class="tab-btn active" data-tab="overview" type="button">Money Flow</button>
       <button class="tab-btn" data-tab="transactions" type="button">Transactions <span id="tx-count-badge" class="badge">0</span></button>
-      <button class="tab-btn" data-tab="wallets" type="button">Wallets</button>
+      <button class="tab-btn" data-tab="wallets" type="button">Wallets &amp; Goals</button>
       <button class="tab-btn" data-tab="budgets" type="button">Budgets &amp; Bills</button>
       <button class="tab-btn" data-tab="ious" type="button">Lent &amp; Borrowed <span id="iou-count-badge" class="badge">0</span></button>
     </nav>
@@ -224,6 +224,16 @@
       <!-- TRANSACTIONS TAB -->
       <section id="tab-transactions" class="tab-panel">
         <section class="panel">
+          <div class="tx-toolbar">
+            <div>
+              <h2 class="panel-title">Transactions Ledger</h2>
+              <p class="panel-desc">Filter by wallet, category, or #tag — or bulk-import from a CSV statement.</p>
+            </div>
+            <div class="tx-toolbar-actions">
+              <button id="open-rules-modal-btn" class="btn-secondary btn-sm" type="button">Auto-Rules</button>
+              <button id="open-csv-modal-btn" class="btn-secondary btn-sm" type="button">Import CSV</button>
+            </div>
+          </div>
           <div class="filter-bar filter-bar-5">
             <input id="tx-search" class="input" type="search" placeholder="Search notes, #tags, categories, or wallets..." />
             <select id="tx-filter-type" class="select">
@@ -247,8 +257,20 @@
         </section>
       </section>
 
-      <!-- WALLETS TAB -->
+      <!-- WALLETS & GOALS TAB -->
       <section id="tab-wallets" class="tab-panel">
+        <!-- Net Worth Over Time -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Net Worth Over Time (6 Months)</h2>
+              <p class="panel-desc">Total balance across all wallets at each month-end.</p>
+            </div>
+            <div id="networth-readout" class="trend-readout money-val"></div>
+          </div>
+          <div id="networth-chart-container" class="flow-diagram-wrap"></div>
+        </section>
+
         <div class="section-actions">
           <div>
             <h2 class="section-heading">Your Wallets &amp; Accounts</h2>
@@ -257,6 +279,18 @@
           <button id="open-wallet-modal-btn" class="btn-primary" type="button">+ Add Wallet</button>
         </div>
         <div id="wallets-grid" class="wallets-grid"></div>
+
+        <div class="divider"></div>
+
+        <!-- Savings Goals -->
+        <div class="section-actions">
+          <div>
+            <h2 class="section-heading">Savings Goals</h2>
+            <p class="panel-desc">Track targets like an Emergency Fund, Laptop, or Trip alongside your wallets.</p>
+          </div>
+          <button id="open-goal-modal-btn" class="btn-secondary" type="button">+ Add Goal</button>
+        </div>
+        <div id="goals-grid" class="goals-grid"></div>
       </section>
 
       <!-- BUDGETS & BILLS TAB -->
@@ -361,6 +395,22 @@
             </span>
             <select id="tx-category" class="select" required></select>
           </label>
+        </div>
+
+        <div id="tx-split-toggle-row" class="split-toggle-row">
+          <label class="checkbox-label">
+            <input id="tx-split-toggle" type="checkbox" />
+            <span>Split across multiple categories</span>
+          </label>
+          <span class="kpi-meta">e.g., supermarket receipt</span>
+        </div>
+
+        <div id="tx-splits-wrap" class="splits-box hidden">
+          <div id="tx-splits-rows" class="form-stack"></div>
+          <div class="splits-footer">
+            <button id="tx-add-split-btn" class="inline-link-btn" type="button">+ Add Split Row</button>
+            <span id="tx-splits-status">Allocated: Rs. 0 / Rs. 0</span>
+          </div>
         </div>
 
         <label class="field">
@@ -615,6 +665,213 @@
     </div>
   </div>
 
+  <!-- MODAL: RECORD PARTIAL / FULL IOU PAYMENT -->
+  <div id="iou-pay-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="iou-pay-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="iou-pay-title">Record Khata Payment</h2>
+        <button class="icon-btn close-modal" data-close="iou-pay-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="iou-pay-form" class="form-stack">
+        <input type="hidden" id="iou-pay-id" />
+        <p id="iou-pay-desc" class="panel-desc"></p>
+        <div class="form-row">
+          <label class="field">
+            <span>Amount Paid / Returned</span>
+            <input id="iou-pay-amount" class="input input-lg" type="number" step="0.01" min="0.01" required />
+          </label>
+          <label class="field">
+            <span>Date</span>
+            <input id="iou-pay-date" class="input" type="date" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Update Wallet Balance</span>
+          <select id="iou-pay-wallet" class="select"></select>
+        </label>
+        <label class="field">
+          <span>Note (optional)</span>
+          <input id="iou-pay-note" class="input" type="text" placeholder="e.g., Partial cash return, SadaPay transfer" maxlength="80" />
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="iou-pay-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Record Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT SAVINGS GOAL -->
+  <div id="goal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="goal-modal-title">Add Savings Goal</h2>
+        <button class="icon-btn close-modal" data-close="goal-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="goal-form" class="form-stack">
+        <input type="hidden" id="goal-id" />
+        <label class="field">
+          <span>Goal Name</span>
+          <input id="goal-name" class="input" type="text" placeholder="e.g., Emergency Fund, New Laptop, Northern Trip" required maxlength="40" />
+        </label>
+        <div class="form-row">
+          <label class="field">
+            <span>Target Amount</span>
+            <input id="goal-target" class="input" type="number" step="1" min="1" required placeholder="150000" />
+          </label>
+          <label class="field">
+            <span>Saved So Far</span>
+            <input id="goal-saved" class="input" type="number" step="1" min="0" value="0" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Target Date (optional)</span>
+          <input id="goal-deadline" class="input" type="date" />
+        </label>
+        <div class="modal-footer">
+          <button id="goal-delete-btn" class="btn-danger hidden" type="button">Delete</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="goal-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Goal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONTRIBUTE TO SAVINGS GOAL -->
+  <div id="goal-contrib-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="goal-contrib-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="goal-contrib-title">Add to Savings Goal</h2>
+        <button class="icon-btn close-modal" data-close="goal-contrib-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="goal-contrib-form" class="form-stack">
+        <input type="hidden" id="goal-contrib-id" />
+        <p id="goal-contrib-desc" class="panel-desc"></p>
+        <label class="field">
+          <span>Contribution Amount</span>
+          <input id="goal-contrib-amount" class="input input-lg" type="number" step="0.01" min="0.01" required />
+        </label>
+        <label class="field">
+          <span>Move From Wallet (optional transfer to Savings)</span>
+          <select id="goal-contrib-wallet" class="select"></select>
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="goal-contrib-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Add Contribution</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CSV STATEMENT IMPORTER -->
+  <div id="csv-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="csv-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="csv-modal-title">Import CSV Statement</h2>
+        <button class="icon-btn close-modal" data-close="csv-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <p class="panel-desc">Upload any Bank, SadaPay, EasyPaisa, or PaisaFlow CSV. Columns are auto-detected and categorized using your Keyword Auto-Rules.</p>
+        <div class="form-row">
+          <label class="btn-secondary file-btn">
+            Choose CSV File
+            <input id="csv-file-input" type="file" accept=".csv,text/csv" hidden />
+          </label>
+          <label class="field">
+            <span>Target Wallet</span>
+            <select id="csv-wallet" class="select"></select>
+          </label>
+        </div>
+
+        <div id="csv-mapper-section" class="form-stack hidden">
+          <div class="form-row">
+            <label class="field">
+              <span>Date Column</span>
+              <select id="csv-col-date" class="select"></select>
+            </label>
+            <label class="field">
+              <span>Description / Note Column</span>
+              <select id="csv-col-note" class="select"></select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label class="field">
+              <span>Amount (or Debit) Column</span>
+              <select id="csv-col-amount" class="select"></select>
+            </label>
+            <label class="field">
+              <span>Credit Column (optional)</span>
+              <select id="csv-col-credit" class="select"></select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label class="field">
+              <span>Type Column (optional)</span>
+              <select id="csv-col-type" class="select"></select>
+            </label>
+            <label class="field">
+              <span>Category Column (optional)</span>
+              <select id="csv-col-cat" class="select"></select>
+            </label>
+          </div>
+          <label class="checkbox-label">
+            <input id="csv-skip-dups" type="checkbox" checked />
+            <span>Skip entries that already match Date + Amount + Note</span>
+          </label>
+          <div id="csv-preview-summary" class="kpi-meta"></div>
+          <div id="csv-preview-wrap" class="csv-preview-wrap"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="csv-open-rules-btn" class="btn-ghost btn-sm" type="button">Edit Auto-Rules</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="csv-modal" type="button">Cancel</button>
+          <button id="csv-import-confirm-btn" class="btn-primary hidden" type="button">Import Rows</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: KEYWORD AUTO-RULES -->
+  <div id="rules-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="rules-modal-title">Keyword Auto-Categorize Rules</h2>
+        <button class="icon-btn close-modal" data-close="rules-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <p class="panel-desc">Whenever a note or CSV row contains a keyword, PaisaFlow automatically assigns the category.</p>
+        <form id="rule-add-form" class="form-stack">
+          <div class="form-row">
+            <label class="field">
+              <span>If note contains...</span>
+              <input id="rule-keyword" class="input" type="text" placeholder="e.g., foodpanda, indrive, upwork" required maxlength="32" />
+            </label>
+            <label class="field">
+              <span>Type</span>
+              <select id="rule-type" class="select">
+                <option value="expense">Expense</option>
+                <option value="income">Income</option>
+              </select>
+            </label>
+          </div>
+          <div class="quicklog-row">
+            <select id="rule-category" class="select" required></select>
+            <button class="btn-primary" type="submit">Add Rule</button>
+          </div>
+        </form>
+        <div id="rules-list" class="rules-list"></div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="rules-modal" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: BACKUP / DATA -->
   <div id="data-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
     <div class="modal-card">
@@ -627,6 +884,8 @@
         <div class="data-btn-grid">
           <button id="export-json-btn" class="btn-primary" type="button">Download JSON Backup</button>
           <button id="export-csv-btn" class="btn-secondary" type="button">Export Ledger as CSV</button>
+          <button id="data-import-csv-btn" class="btn-secondary" type="button">Import CSV Statement</button>
+          <button id="data-open-rules-btn" class="btn-secondary" type="button">Keyword Auto-Rules</button>
           <label class="btn-secondary file-btn">
             Restore JSON Backup
             <input id="import-json-input" type="file" accept="application/json" hidden />

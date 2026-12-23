@@ -12,15 +12,16 @@ A clean, zero-dependency, **installable offline PWA** designed to answer one que
 ## Features
 
 - **Smart 1-Line Quick-Log Bar:** Type `"chai 250 cash"`, `"fuel 1.5k #trip"`, or `"+freelance 25k bank #client"` and hit Enter—auto-parses type, amount, wallet, `#tags`, and category with a live preview and instant **Undo**.
-- **1-Tap Quick Presets & 1-Tap Duplicate (`⧉`):** Pin your most frequent daily expenses (Chai, Lunch, Fuel, Groceries) as 1-tap chips, or duplicate any past entry to today in one click.
-- **Smart Title Memory + Auto-Categorize:** Type a familiar note in the entry modal and PaisaFlow automatically suggests past notes and picks your usual category and wallet.
-- **Custom Categories & `#Tags`:** Add or remove your own Income/Expense categories and tag trips or projects (`#winter-trip`, `#work`, `#friends`) to track total event spending across categories.
-- **Safe-to-Spend Daily Limit:** Automatically calculates how much you can safely spend per day for the rest of the month—reserving unlogged recurring bills and comparing spending pace against days elapsed.
-- **Cashflow Map ("Where It Came From → Where It Went"):** Visual Sankey-style flow diagram linking every income source to your expense categories and unspent savings.
-- **6-Month Trend Chart:** Interactive Income vs. Spending vs. Net Savings bars across the last 6 months (click any month to jump straight into its Cashflow Map).
-- **Multi-Wallet Balances & Reconciliation:** Track Cash, Bank, Mobile Wallets (SadaPay, EasyPaisa, JazzCash), Cards, and Savings—with a one-click **Fix Actual Balance** helper.
-- **Monthly Budgets, Recurring Bills & Khata (Lent/Borrowed):** Keep fixed bills and friend splits under control.
-- **Privacy Blur (`P` shortcut), Dark Mode & Full Backup:** Blur amounts in public, export/restore JSON backups, or export CSV (including `#tags`).
+- **1-Tap Quick Presets & 1-Tap Duplicate (`⧉`):** Pin your most frequent daily expenses (*Chai*, *Lunch*, *Fuel*, *Groceries*) as 1-tap chips, or duplicate any past entry to today in one click.
+- **Smart Title Memory + Keyword Auto-Rules:** Define custom keyword rules (`"foodpanda" → Food & Dining`, `"upwork" → Freelance`) plus automatic memory from past notes.
+- **Split Transactions:** Split a single supermarket or shopping receipt across multiple categories—accurately reflected in your Cashflow Map, Category Breakdowns, and Monthly Budgets.
+- **Custom Categories & `#Tags`:** Add or remove custom Income/Expense categories and tag trips or projects (`#winter-trip`, `#work`, `#friends`).
+- **Safe-to-Spend Daily Limit:** Calculates how much you can safely spend per day for the rest of the month—reserving unlogged recurring bills and comparing spending pace against days elapsed.
+- **Cashflow Map & 6-Month Trend:** Visual Sankey-style flow diagram ("Where It Came From → Where It Went") plus interactive 6-month Income vs. Spending bars.
+- **Wallets, 6-Month Net Worth Curve & Savings Goals:** Track Cash, Bank, Mobile Wallets (SadaPay, EasyPaisa, JazzCash), and Savings alongside a 6-month Net Worth curve and target Savings Goals (*Emergency Fund*, *New Laptop*, *Travel*).
+- **Partial Khata / IOU Repayments + WhatsApp Reminder Copy:** Record partial returns from friends with payment history and 1-click **Copy Msg** for WhatsApp.
+- **CSV Statement Importer & Full Backup:** Import Bank / SadaPay / EasyPaisa CSV statements with auto-column mapping, duplicate skipping, and auto-categorization—plus JSON backup/restore and CSV export.
+- **Privacy Blur (`P` shortcut) & Dark Mode:** Blur balances in public with one tap.
 
 ## Running Locally
 

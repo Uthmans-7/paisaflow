@@ -198,6 +198,20 @@
         { id: uid(), type: 'expense', amount: 7800, date: day(17), walletId: wMobile, category: 'Shopping', note: 'Winter jacket & earphones', tags: ['winter-trip'] },
         { id: uid(), type: 'expense', amount: 3650, date: day(19), walletId: wCash, category: 'Food & Dining', note: 'Weekend takeout & coffee', tags: ['friends'] },
         { id: uid(), type: 'expense', amount: 2400, date: day(21), walletId: wCash, category: 'Transport & Fuel', note: 'Bike maintenance & fuel', tags: ['work'] },
+        {
+          id: uid(),
+          type: 'expense',
+          amount: 8200,
+          date: day(22),
+          walletId: wMobile,
+          category: 'Split',
+          note: 'Imtiaz supermarket run',
+          tags: [],
+          splits: [
+            { category: 'Groceries', amount: 5400 },
+            { category: 'Shopping', amount: 2800 },
+          ],
+        },
       ],
       budgets: {
         'Food & Dining': 15000,
@@ -213,9 +227,29 @@
         { id: uid(), title: 'Monthly Salary', type: 'income', amount: 145000, dueDay: 1, walletId: wBank, category: 'Salary', lastLoggedMonth: ym },
       ],
       ious: [
-        { id: uid(), direction: 'lent', person: 'Hamza', amount: 4500, date: day(10), note: 'BBQ dinner split', settled: false },
-        { id: uid(), direction: 'lent', person: 'Bilal', amount: 3000, date: day(16), note: 'Concert tickets', settled: false },
-        { id: uid(), direction: 'borrowed', person: 'Usman', amount: 2000, date: day(18), note: 'Covered fuel when ATM was down', settled: false },
+        {
+          id: uid(),
+          direction: 'lent',
+          person: 'Hamza',
+          amount: 4500,
+          paidAmount: 2000,
+          payments: [{ id: uid(), amount: 2000, date: day(15), walletId: wMobile, note: 'SadaPay partial return' }],
+          date: day(10),
+          note: 'BBQ dinner split',
+          settled: false,
+        },
+        { id: uid(), direction: 'lent', person: 'Bilal', amount: 3000, paidAmount: 0, payments: [], date: day(16), note: 'Concert tickets', settled: false },
+        { id: uid(), direction: 'borrowed', person: 'Usman', amount: 2000, paidAmount: 0, payments: [], date: day(18), note: 'Covered fuel when ATM was down', settled: false },
+      ],
+      goals: [
+        { id: uid(), name: 'Emergency Fund', target: 150000, saved: 85000, deadline: `${now.getFullYear() + 1}-06-30` },
+        { id: uid(), name: 'New Laptop', target: 180000, saved: 52000, deadline: `${now.getFullYear() + 1}-04-15` },
+        { id: uid(), name: 'Northern Areas Trip', target: 45000, saved: 18000, deadline: `${now.getFullYear() + 1}-03-01` },
+      ],
+      rules: [
+        { id: uid(), keyword: 'foodpanda', type: 'expense', category: 'Food & Dining' },
+        { id: uid(), keyword: 'indrive', type: 'expense', category: 'Transport & Fuel' },
+        { id: uid(), keyword: 'upwork', type: 'income', category: 'Freelance' },
       ],
     };
   }
@@ -239,6 +273,8 @@
       budgets: {},
       bills: [],
       ious: [],
+      goals: [],
+      rules: [],
     };
   }
 
@@ -252,11 +288,88 @@
     if (!Array.isArray(s.presets)) s.presets = [];
     if (!Array.isArray(s.bills)) s.bills = [];
     if (!Array.isArray(s.ious)) s.ious = [];
+    if (!Array.isArray(s.goals)) s.goals = [];
+    if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
     s.transactions.forEach((t) => {
       if (!Array.isArray(t.tags)) t.tags = [];
+      if (t.splits && !Array.isArray(t.splits)) delete t.splits;
+    });
+    s.ious.forEach((x) => {
+      if (typeof x.paidAmount !== 'number') x.paidAmount = x.settled ? Number(x.amount) || 0 : 0;
+      if (!Array.isArray(x.payments)) x.payments = [];
+      x.settled = Number(x.amount) - Number(x.paidAmount) <= 0.005;
     });
     return s;
+  }
+
+  const iouRemaining = (item) => Math.max(0, (Number(item.amount) || 0) - (Number(item.paidAmount) || 0));
+
+  function txCategorySlices(tx) {
+    if (Array.isArray(tx.splits) && tx.splits.length > 0) {
+      return tx.splits.map((s) => ({ category: s.category || 'Uncategorized', amount: Number(s.amount) || 0 }));
+    }
+    return [{ category: tx.category || 'Uncategorized', amount: Number(tx.amount) || 0 }];
+  }
+
+  function parseCSV(text) {
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    const str = String(text || '').replace(/^\uFEFF/, '');
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (str[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field.trim());
+        field = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && str[i + 1] === '\n') i++;
+        row.push(field.trim());
+        if (row.some((cell) => cell !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    if (field !== '' || row.length > 0) {
+      row.push(field.trim());
+      if (row.some((cell) => cell !== '')) rows.push(row);
+    }
+    return rows;
+  }
+
+  function normalizeCSVDate(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return todayISO();
+    const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (iso) return `${iso[1]}-${String(iso[2]).padStart(2, '0')}-${String(iso[3]).padStart(2, '0')}`;
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmy) {
+      const a = Number(dmy[1]), b = Number(dmy[2]), y = dmy[3];
+      const dayNum = a > 12 ? a : b > 12 ? b : a;
+      const monNum = a > 12 ? b : b > 12 ? a : b;
+      return `${y}-${String(monNum).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+    }
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) {
+      return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+    }
+    return todayISO();
   }
 
   // Application State
@@ -267,6 +380,8 @@
   let currentIouDir = 'lent';
   let currentCatMgrType = 'expense';
   let userPickedCategory = false;
+  let csvParsedHeaders = [];
+  let csvParsedRows = [];
 
   function loadState() {
     try {
@@ -311,6 +426,15 @@
   function learnFromNote(noteStr, type = 'expense') {
     const clean = String(noteStr || '').trim().toLowerCase();
     if (clean.length < 2) return null;
+
+    // 0. Check explicit user Keyword Auto-Rules first (highest priority)
+    const avail = getCategories(type);
+    const matchedRule = (state.rules || []).find(
+      (r) => r.type === type && r.keyword && clean.includes(r.keyword.toLowerCase()) && avail.includes(r.category)
+    );
+    if (matchedRule) {
+      return { category: matchedRule.category, walletId: null, tags: [], source: 'rule' };
+    }
 
     // 1. Check user's past transaction history (most frequent + recent matching note)
     const candidates = state.transactions.filter(
@@ -588,8 +712,8 @@
     const walletMap = computeWalletBalances();
     const totalBalance = Object.values(walletMap).reduce((s, x) => s + x.balance, 0);
 
-    const openLent = state.ious.filter((x) => !x.settled && x.direction === 'lent').reduce((s, x) => s + Number(x.amount), 0);
-    const openBorrowed = state.ious.filter((x) => !x.settled && x.direction === 'borrowed').reduce((s, x) => s + Number(x.amount), 0);
+    const openLent = state.ious.filter((x) => !x.settled && x.direction === 'lent').reduce((s, x) => s + iouRemaining(x), 0);
+    const openBorrowed = state.ious.filter((x) => !x.settled && x.direction === 'borrowed').reduce((s, x) => s + iouRemaining(x), 0);
     const netIou = openLent - openBorrowed;
 
     document.getElementById('kpi-income').textContent = formatMoney(totalIn);
@@ -878,8 +1002,9 @@
   function groupByCategory(txs) {
     const map = {};
     txs.forEach((t) => {
-      const k = t.category || 'Uncategorized';
-      map[k] = (map[k] || 0) + Number(t.amount);
+      txCategorySlices(t).forEach((s) => {
+        map[s.category] = (map[s.category] || 0) + s.amount;
+      });
     });
     return Object.entries(map)
       .map(([name, amount]) => ({ name, amount }))
@@ -1073,7 +1198,8 @@
   function renderTxRowHTML(tx) {
     const isExp = tx.type === 'expense';
     const isInc = tx.type === 'income';
-    const label = isExp ? tx.category : isInc ? tx.category : 'Transfer';
+    const hasSplits = Array.isArray(tx.splits) && tx.splits.length > 1;
+    const label = hasSplits ? `Split (${tx.splits.length})` : isExp ? tx.category : isInc ? tx.category : 'Transfer';
     const walletDesc =
       tx.type === 'transfer'
         ? `${getWalletName(tx.walletId)} → ${getWalletName(tx.toWalletId)}`
@@ -1085,6 +1211,9 @@
         : formatMoney(tx.amount);
     const amtClass = isExp ? 'text-out' : isInc ? 'text-in' : 'text-transfer';
     const title = tx.note ? tx.note : label;
+    const splitSummary = hasSplits
+      ? `<span>&middot;</span><span>${tx.splits.map((s) => `${escapeHTML(s.category)} ${escapeHTML(formatMoney(s.amount))}`).join(', ')}</span>`
+      : '';
     const tagsHTML = (tx.tags || [])
       .map((tg) => `<button type="button" class="tag-pill" data-filter-tag="${escapeHTML(tg)}">#${escapeHTML(tg)}</button>`)
       .join('');
@@ -1099,6 +1228,7 @@
               <span>${escapeHTML(walletDesc)}</span>
               <span>&middot;</span>
               <span>${escapeHTML(tx.date)}</span>
+              ${splitSummary}
               ${tagsHTML}
             </div>
           </div>
@@ -1122,7 +1252,8 @@
 
     const catSel = document.getElementById('tx-filter-category');
     const prevC = catSel.value;
-    const txCats = state.transactions.map((t) => t.category).filter(Boolean);
+    const txCats = [];
+    state.transactions.forEach((t) => txCategorySlices(t).forEach((s) => txCats.push(s.category)));
     const allCats = [...new Set([...getCategories('expense'), ...getCategories('income'), ...txCats, 'Transfer'])];
     catSel.innerHTML =
       `<option value="all">All Categories</option>` +
@@ -1148,11 +1279,12 @@
     const filtered = periodTxs.filter((tx) => {
       if (typeF !== 'all' && tx.type !== typeF) return false;
       if (walletF !== 'all' && tx.walletId !== walletF && tx.toWalletId !== walletF) return false;
-      if (catF !== 'all' && tx.category !== catF) return false;
+      if (catF !== 'all' && !txCategorySlices(tx).some((s) => s.category === catF)) return false;
       if (tagF !== 'all' && !(tx.tags || []).includes(tagF)) return false;
       if (q) {
         const tagText = (tx.tags || []).map((tg) => `#${tg}`).join(' ');
-        const hay = `${tx.note || ''} ${tx.category || ''} ${tagText} ${getWalletName(tx.walletId)} ${getWalletName(tx.toWalletId)}`.toLowerCase();
+        const splitText = txCategorySlices(tx).map((s) => s.category).join(' ');
+        const hay = `${tx.note || ''} ${tx.category || ''} ${splitText} ${tagText} ${getWalletName(tx.walletId)} ${getWalletName(tx.toWalletId)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1208,30 +1340,154 @@
   }
 
   function renderWalletsTab() {
-    const grid = document.getElementById('wallets-grid');
     const balances = computeWalletBalances();
+    renderNetWorthChart(balances);
+
+    const grid = document.getElementById('wallets-grid');
     if (state.wallets.length === 0) {
       grid.innerHTML = `<div class="empty-state">No wallets yet. Click <strong>+ Add Wallet</strong> to create one.</div>`;
+    } else {
+      grid.innerHTML = state.wallets
+        .map((w) => {
+          const info = balances[w.id];
+          return `
+            <article class="wallet-card">
+              <div class="wallet-top">
+                <h3 class="wallet-name">${escapeHTML(w.name)}</h3>
+                <span class="wallet-type">${escapeHTML(w.type)}</span>
+              </div>
+              <div class="wallet-balance ${info.balance < 0 ? 'text-out' : ''}">${escapeHTML(formatMoney(info.balance))}</div>
+              <div class="wallet-stats">
+                <span>In: <strong class="text-in">${escapeHTML(formatMoney(info.inflow))}</strong></span>
+                <span>Out: <strong class="text-out">${escapeHTML(formatMoney(info.outflow))}</strong></span>
+              </div>
+              <div class="wallet-actions">
+                <button class="btn-secondary btn-sm" data-reconcile-wallet="${escapeHTML(w.id)}" type="button">Fix Actual Balance</button>
+                <button class="btn-ghost btn-sm" data-edit-wallet="${escapeHTML(w.id)}" type="button">Edit</button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    renderGoalsGrid();
+  }
+
+  function renderNetWorthChart(balances) {
+    const container = document.getElementById('networth-chart-container');
+    const readout = document.getElementById('networth-readout');
+    if (!container || !readout) return;
+
+    const currentTotal = Object.values(balances).reduce((s, x) => s + x.balance, 0);
+    const currentYm = todayISO().slice(0, 7);
+    const points = [];
+
+    for (let i = -5; i <= 0; i++) {
+      const ym = shiftMonth(currentYm, i);
+      // End-of-month net worth = currentTotal minus net cashflow (income - expense) occurring strictly after ym
+      const laterNet = state.transactions.reduce((sum, t) => {
+        if (monthKeyFromDate(t.date) > ym) {
+          if (t.type === 'income') return sum + Number(t.amount);
+          if (t.type === 'expense') return sum - Number(t.amount);
+        }
+        return sum;
+      }, 0);
+      const val = currentTotal - laterNet;
+      const [y, m] = ym.split('-').map(Number);
+      const shortLabel = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+      points.push({ ym, shortLabel, val });
+    }
+
+    const delta = points[points.length - 1].val - points[0].val;
+    readout.innerHTML = `
+      <span>Now: <strong>${escapeHTML(formatMoney(currentTotal))}</strong></span>
+      <span>6m change: <strong class="${delta >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(delta, true))}</strong></span>
+    `;
+
+    const vals = points.map((p) => p.val);
+    const minV = Math.min(...vals, 0);
+    const maxV = Math.max(...vals, 1);
+    const span = Math.max(maxV - minV, 1);
+
+    const W = 720, H = 185, padL = 24, padR = 24, padT = 26, padB = 30;
+    const chartW = W - padL - padR;
+    const chartH = H - padT - padB;
+    const fmtShort = (v) => {
+      const abs = Math.abs(v);
+      const sign = v < 0 ? '-' : '';
+      if (abs >= 1e6) return sign + (abs / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (abs >= 1e3) return sign + Math.round(abs / 1e3) + 'k';
+      return sign + Math.round(abs);
+    };
+
+    const coords = points.map((p, idx) => ({
+      ...p,
+      x: padL + (idx / (points.length - 1)) * chartW,
+      y: padT + chartH - ((p.val - minV) / span) * chartH,
+    }));
+
+    const linePath = coords.map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ');
+    const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${padT + chartH} L ${coords[0].x} ${padT + chartH} Z`;
+
+    const dots = coords
+      .map(
+        (c) => `
+          <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--in)" stroke="var(--surface)" stroke-width="2" />
+          <text x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">${escapeHTML(fmtShort(c.val))}</text>
+          <text x="${c.x}" y="${padT + chartH + 18}" text-anchor="middle" font-size="12" fill="var(--text-muted)">${escapeHTML(c.shortLabel)}</text>
+        `
+      )
+      .join('');
+
+    container.innerHTML = `
+      <svg class="trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="6-month net worth curve">
+        <line x1="${padL}" y1="${padT + chartH}" x2="${W - padR}" y2="${padT + chartH}" stroke="var(--border)" />
+        <path d="${areaPath}" fill="var(--in)" fill-opacity="0.12" />
+        <path d="${linePath}" fill="none" stroke="var(--in)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+        ${dots}
+      </svg>
+    `;
+  }
+
+  function renderGoalsGrid() {
+    const wrap = document.getElementById('goals-grid');
+    if (!wrap) return;
+    if (!state.goals || state.goals.length === 0) {
+      wrap.innerHTML = `<div class="empty-state">No savings goals yet. Add targets like Emergency Fund, New Laptop, or Travel.</div>`;
       return;
     }
 
-    grid.innerHTML = state.wallets
-      .map((w) => {
-        const info = balances[w.id];
+    const now = new Date();
+    wrap.innerHTML = state.goals
+      .map((g) => {
+        const target = Math.max(1, Number(g.target) || 1);
+        const saved = Math.max(0, Number(g.saved) || 0);
+        const pct = Math.min(100, Math.round((saved / target) * 100));
+        const remaining = Math.max(0, target - saved);
+        let paceText = remaining === 0 ? 'Goal reached!' : `${formatMoney(remaining)} left to target`;
+        if (g.deadline && remaining > 0) {
+          const end = new Date(g.deadline + 'T00:00:00');
+          const monthsLeft = Math.max(1, (end.getFullYear() - now.getFullYear()) * 12 + (end.getMonth() - now.getMonth()) + 1);
+          paceText = `Save ~${formatMoney(remaining / monthsLeft)}/mo · Target ${g.deadline}`;
+        }
         return `
-          <article class="wallet-card">
+          <article class="goal-card">
             <div class="wallet-top">
-              <h3 class="wallet-name">${escapeHTML(w.name)}</h3>
-              <span class="wallet-type">${escapeHTML(w.type)}</span>
+              <h3 class="wallet-name">${escapeHTML(g.name)}</h3>
+              <span class="status-pill ${pct >= 100 ? 'ok' : 'warn'}">${pct}%</span>
             </div>
-            <div class="wallet-balance ${info.balance < 0 ? 'text-out' : ''}">${escapeHTML(formatMoney(info.balance))}</div>
-            <div class="wallet-stats">
-              <span>In: <strong class="text-in">${escapeHTML(formatMoney(info.inflow))}</strong></span>
-              <span>Out: <strong class="text-out">${escapeHTML(formatMoney(info.outflow))}</strong></span>
+            <div class="goal-amounts">
+              <span class="goal-saved money-val ${pct >= 100 ? 'text-in' : ''}">${escapeHTML(formatMoney(saved))}</span>
+              <span class="goal-target money-val">of ${escapeHTML(formatMoney(target))}</span>
             </div>
+            <div class="bar-track">
+              <div class="bar-fill ${pct >= 100 ? 'in' : 'time'}" style="width: ${pct}%"></div>
+            </div>
+            <div class="kpi-meta">${escapeHTML(paceText)}</div>
             <div class="wallet-actions">
-              <button class="btn-secondary btn-sm" data-reconcile-wallet="${escapeHTML(w.id)}" type="button">Fix Actual Balance</button>
-              <button class="btn-ghost btn-sm" data-edit-wallet="${escapeHTML(w.id)}" type="button">Edit</button>
+              <button class="btn-secondary btn-sm" data-contrib-goal="${escapeHTML(g.id)}" type="button">+ Contribute</button>
+              <button class="btn-ghost btn-sm" data-edit-goal="${escapeHTML(g.id)}" type="button">Edit</button>
             </div>
           </article>
         `;
@@ -1240,13 +1496,15 @@
   }
 
   function renderBudgetsAndBillsTab(periodTxs) {
-    // Budgets
+    // Budgets (split-aware)
     const budgetWrap = document.getElementById('budgets-list');
     const outByCat = {};
     periodTxs
       .filter((t) => t.type === 'expense')
       .forEach((t) => {
-        outByCat[t.category] = (outByCat[t.category] || 0) + Number(t.amount);
+        txCategorySlices(t).forEach((s) => {
+          outByCat[s.category] = (outByCat[s.category] || 0) + s.amount;
+        });
       });
 
     const budgetEntries = Object.entries(state.budgets || {});
@@ -1275,7 +1533,7 @@
               <div class="item-top">
                 <div>
                   <div class="item-title">${escapeHTML(cat)}</div>
-                  <div class="item-sub">${escapeHTML(formatMoney(spent))} of ${escapeHTML(formatMoney(limit))}</div>
+                  <div class="item-sub money-val">${escapeHTML(formatMoney(spent))} of ${escapeHTML(formatMoney(limit))}</div>
                 </div>
                 <div class="item-actions">
                   <span class="status-pill ${statusCls}">${escapeHTML(statusTxt)}</span>
@@ -1308,7 +1566,7 @@
                   <div class="item-sub">Day ${b.dueDay} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(b.walletId))}</div>
                 </div>
                 <div class="item-actions">
-                  <strong class="${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(b.amount))}</strong>
+                  <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(b.amount))}</strong>
                   ${
                     loggedThisMonth
                       ? `<span class="status-pill ok">Logged</span>`
@@ -1328,9 +1586,9 @@
     const openLent = state.ious.filter((x) => !x.settled && x.direction === 'lent');
     const openBorrowed = state.ious.filter((x) => !x.settled && x.direction === 'borrowed');
 
-    document.getElementById('iou-lent-total').textContent = formatMoney(openLent.reduce((s, x) => s + Number(x.amount), 0));
+    document.getElementById('iou-lent-total').textContent = formatMoney(openLent.reduce((s, x) => s + iouRemaining(x), 0));
     document.getElementById('iou-lent-count').textContent = `${openLent.length} open`;
-    document.getElementById('iou-borrowed-total').textContent = formatMoney(openBorrowed.reduce((s, x) => s + Number(x.amount), 0));
+    document.getElementById('iou-borrowed-total').textContent = formatMoney(openBorrowed.reduce((s, x) => s + iouRemaining(x), 0));
     document.getElementById('iou-borrowed-count').textContent = `${openBorrowed.length} open`;
 
     const wrap = document.getElementById('ious-list');
@@ -1343,8 +1601,17 @@
     wrap.innerHTML = sorted
       .map((item) => {
         const isLent = item.direction === 'lent';
+        const total = Number(item.amount) || 0;
+        const paid = Number(item.paidAmount) || 0;
+        const rem = iouRemaining(item);
+        const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
+        const historyHTML = (item.payments || []).length
+          ? `<div class="iou-history">${item.payments
+              .map((p) => `<span class="iou-pay-chip">${escapeHTML(p.date)}: ${escapeHTML(formatMoney(p.amount))}${p.note ? ' · ' + escapeHTML(p.note) : ''}</span>`)
+              .join('')}</div>`
+          : '';
         return `
-          <div class="iou-item" style="${item.settled ? 'opacity: 0.62' : ''}">
+          <div class="iou-item" style="${item.settled ? 'opacity: 0.65' : ''}">
             <div class="item-top">
               <div>
                 <div class="item-title">
@@ -1353,18 +1620,21 @@
                     ${item.settled ? 'Settled' : isLent ? 'Owes you' : 'You owe'}
                   </span>
                 </div>
-                <div class="item-sub">${escapeHTML(item.note || 'No note')} &middot; ${escapeHTML(item.date)}</div>
+                <div class="item-sub">${escapeHTML(item.note || 'No note')} &middot; ${escapeHTML(item.date)}${paid > 0 && !item.settled ? ` &middot; Paid ${escapeHTML(formatMoney(paid))} of ${escapeHTML(formatMoney(total))}` : ''}</div>
               </div>
               <div class="item-actions">
-                <strong class="${isLent ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(item.amount))}</strong>
+                <strong class="money-val ${isLent ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(item.settled ? total : rem))}</strong>
                 ${
                   !item.settled
-                    ? `<button class="btn-secondary btn-sm" data-settle-iou="${escapeHTML(item.id)}" type="button">Mark Settled</button>`
+                    ? `<button class="btn-secondary btn-sm" data-pay-iou="${escapeHTML(item.id)}" type="button">Record Payment</button>
+                       <button class="btn-ghost btn-sm" data-copy-iou="${escapeHTML(item.id)}" type="button" title="Copy WhatsApp reminder">Copy Msg</button>`
                     : ''
                 }
                 <button class="btn-ghost btn-sm" data-delete-iou="${escapeHTML(item.id)}" type="button" title="Delete">&times;</button>
               </div>
             </div>
+            ${paid > 0 && !item.settled ? `<div class="bar-track"><div class="bar-fill in" style="width: ${pct}%"></div></div>` : ''}
+            ${historyHTML}
           </div>
         `;
       })
@@ -1432,6 +1702,69 @@
       .join('');
   }
 
+  function renderSplitRows(rows = []) {
+    const wrap = document.getElementById('tx-splits-rows');
+    if (!wrap) return;
+    const cats = getCategories(currentTxType);
+    const list = rows.length >= 2 ? rows : [
+      { category: cats[0] || 'Other Expense', amount: '' },
+      { category: cats[1] || cats[0] || 'Other Expense', amount: '' },
+    ];
+    wrap.innerHTML = list
+      .map((r, i) => {
+        const opts = [...new Set([...cats, r.category].filter(Boolean))]
+          .map((c) => `<option value="${escapeHTML(c)}" ${c === r.category ? 'selected' : ''}>${escapeHTML(c)}</option>`)
+          .join('');
+        return `
+          <div class="split-row">
+            <select class="select split-cat">${opts}</select>
+            <input class="input split-amt" type="number" step="0.01" min="0" placeholder="Amount" value="${r.amount !== '' && r.amount !== undefined ? escapeHTML(r.amount) : ''}" />
+            ${list.length > 2 ? `<button type="button" class="btn-ghost btn-sm" data-del-split="${i}" aria-label="Remove split">&times;</button>` : '<span></span>'}
+          </div>
+        `;
+      })
+      .join('');
+    updateSplitStatus();
+  }
+
+  function readSplitRows() {
+    const rows = [];
+    document.querySelectorAll('#tx-splits-rows .split-row').forEach((row) => {
+      const category = row.querySelector('.split-cat').value;
+      const amount = parseFloat(row.querySelector('.split-amt').value) || 0;
+      if (amount > 0) rows.push({ category, amount });
+    });
+    return rows;
+  }
+
+  function updateSplitStatus() {
+    const statusEl = document.getElementById('tx-splits-status');
+    if (!statusEl) return;
+    const total = parseFloat(document.getElementById('tx-amount').value) || 0;
+    const alloc = readSplitRows().reduce((s, r) => s + r.amount, 0);
+    const diff = total - alloc;
+    if (total > 0 && Math.abs(diff) < 0.01) {
+      statusEl.innerHTML = `<strong class="text-in">Balanced: ${escapeHTML(formatMoney(alloc))}</strong>`;
+    } else {
+      statusEl.innerHTML = `Allocated: <strong>${escapeHTML(formatMoney(alloc))}</strong> / ${escapeHTML(formatMoney(total))} (${diff >= 0 ? formatMoney(diff) + ' left' : 'over by ' + formatMoney(Math.abs(diff))})`;
+    }
+  }
+
+  function syncSplitVisibility() {
+    const isTransfer = currentTxType === 'transfer';
+    const toggle = document.getElementById('tx-split-toggle');
+    const toggleRow = document.getElementById('tx-split-toggle-row');
+    const splitsWrap = document.getElementById('tx-splits-wrap');
+    const catField = document.getElementById('tx-category-field');
+    if (!toggle || !toggleRow || !splitsWrap) return;
+
+    toggleRow.classList.toggle('hidden', isTransfer);
+    const isSplit = !isTransfer && toggle.checked;
+    splitsWrap.classList.toggle('hidden', !isSplit);
+    catField.classList.toggle('hidden', isTransfer || isSplit);
+    if (isSplit) updateSplitStatus();
+  }
+
   function syncTxTypeUI(type, existingCat) {
     currentTxType = type;
     document.querySelectorAll('[data-tx-type]').forEach((btn) => {
@@ -1440,10 +1773,10 @@
     const isTransfer = type === 'transfer';
     document.getElementById('tx-wallet-label').textContent = isTransfer ? 'From Wallet' : 'Wallet';
     document.getElementById('tx-to-wallet-field').classList.toggle('hidden', !isTransfer);
-    document.getElementById('tx-category-field').classList.toggle('hidden', isTransfer);
     if (!isTransfer) {
       populateCategorySelect(document.getElementById('tx-category'), type, existingCat);
     }
+    syncSplitVisibility();
     renderNoteSuggestions();
   }
 
@@ -1457,6 +1790,7 @@
     userPickedCategory = !!existingTx;
     const hintEl = document.getElementById('tx-auto-hint');
     if (hintEl) hintEl.classList.add('hidden');
+    const splitToggle = document.getElementById('tx-split-toggle');
 
     populateWalletSelect(document.getElementById('tx-wallet'), existingTx?.walletId || state.wallets[0].id);
     populateWalletSelect(
@@ -1473,7 +1807,10 @@
       document.getElementById('tx-tags').value = (existingTx.tags || []).map((t) => `#${t}`).join(' ');
       document.getElementById('tx-delete-btn').classList.remove('hidden');
       document.getElementById('tx-duplicate-btn').classList.remove('hidden');
+      const hasSplits = Array.isArray(existingTx.splits) && existingTx.splits.length > 1;
+      if (splitToggle) splitToggle.checked = hasSplits;
       syncTxTypeUI(existingTx.type, existingTx.category);
+      if (hasSplits) renderSplitRows(existingTx.splits);
     } else {
       document.getElementById('tx-modal-title').textContent = 'Add Entry';
       document.getElementById('tx-id').value = '';
@@ -1481,11 +1818,242 @@
       document.getElementById('tx-tags').value = '';
       document.getElementById('tx-delete-btn').classList.add('hidden');
       document.getElementById('tx-duplicate-btn').classList.add('hidden');
+      if (splitToggle) splitToggle.checked = false;
       syncTxTypeUI('expense');
     }
     renderTxTagChips();
     openModal('tx-modal');
     setTimeout(() => document.getElementById('tx-amount').focus(), 40);
+  }
+
+  function openIouPayModal(iouId) {
+    const item = state.ious.find((x) => x.id === iouId);
+    if (!item) return;
+    const rem = iouRemaining(item);
+    document.getElementById('iou-pay-form').reset();
+    document.getElementById('iou-pay-id').value = item.id;
+    document.getElementById('iou-pay-amount').value = rem;
+    document.getElementById('iou-pay-amount').max = rem;
+    document.getElementById('iou-pay-date').value = todayISO();
+    document.getElementById('iou-pay-desc').textContent =
+      item.direction === 'lent'
+        ? `${item.person} still owes you ${formatMoney(rem)} (of ${formatMoney(item.amount)}). Enter a partial or full return.`
+        : `You still owe ${item.person} ${formatMoney(rem)} (of ${formatMoney(item.amount)}). Enter a partial or full payment.`;
+    const wSel = document.getElementById('iou-pay-wallet');
+    wSel.innerHTML =
+      state.wallets.map((w) => `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`).join('') +
+      `<option value="none">Don't update any wallet</option>`;
+    openModal('iou-pay-modal');
+    setTimeout(() => document.getElementById('iou-pay-amount').focus(), 40);
+  }
+
+  function copyIouReminder(iouId) {
+    const item = state.ious.find((x) => x.id === iouId);
+    if (!item) return;
+    const rem = iouRemaining(item);
+    const paid = Number(item.paidAmount) || 0;
+    const reason = item.note ? ` for ${item.note}` : '';
+    const paidNote = paid > 0 ? ` (paid ${formatMoney(paid)} of ${formatMoney(item.amount)})` : '';
+    const msg =
+      item.direction === 'lent'
+        ? `Assalam-o-Alaikum ${item.person}! Quick Khata note: ${formatMoney(rem)} is remaining${reason}${paidNote}. Thanks!`
+        : `Hey ${item.person}, quick reminder on my side: I owe you ${formatMoney(rem)}${reason}${paidNote}. Will settle soon!`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(msg).then(() => showToast('WhatsApp reminder copied!')).catch(() => showToast(msg));
+    } else {
+      showToast('Copy failed — browser blocked clipboard.');
+    }
+  }
+
+  function openGoalModal(existing = null) {
+    document.getElementById('goal-form').reset();
+    if (existing) {
+      document.getElementById('goal-modal-title').textContent = 'Edit Savings Goal';
+      document.getElementById('goal-id').value = existing.id;
+      document.getElementById('goal-name').value = existing.name;
+      document.getElementById('goal-target').value = existing.target;
+      document.getElementById('goal-saved').value = existing.saved;
+      document.getElementById('goal-deadline').value = existing.deadline || '';
+      document.getElementById('goal-delete-btn').classList.remove('hidden');
+    } else {
+      document.getElementById('goal-modal-title').textContent = 'Add Savings Goal';
+      document.getElementById('goal-id').value = '';
+      document.getElementById('goal-saved').value = '0';
+      document.getElementById('goal-delete-btn').classList.add('hidden');
+    }
+    openModal('goal-modal');
+  }
+
+  function openGoalContribModal(goalId) {
+    const g = state.goals.find((x) => x.id === goalId);
+    if (!g) return;
+    document.getElementById('goal-contrib-form').reset();
+    document.getElementById('goal-contrib-id').value = g.id;
+    document.getElementById('goal-contrib-desc').textContent = `${g.name}: ${formatMoney(g.saved)} saved of ${formatMoney(g.target)}.`;
+    const wSel = document.getElementById('goal-contrib-wallet');
+    const savingsW = state.wallets.find((w) => w.type === 'Savings');
+    wSel.innerHTML =
+      `<option value="none">Just update goal progress (no wallet entry)</option>` +
+      state.wallets
+        .filter((w) => !savingsW || w.id !== savingsW.id)
+        .map((w) => `<option value="${escapeHTML(w.id)}">Transfer from ${escapeHTML(w.name)}${savingsW ? ' → ' + escapeHTML(savingsW.name) : ''}</option>`)
+        .join('');
+    openModal('goal-contrib-modal');
+    setTimeout(() => document.getElementById('goal-contrib-amount').focus(), 40);
+  }
+
+  function openRulesModal() {
+    document.getElementById('rule-add-form').reset();
+    populateCategorySelect(document.getElementById('rule-category'), 'expense');
+    renderRulesList();
+    openModal('rules-modal');
+  }
+
+  function renderRulesList() {
+    const wrap = document.getElementById('rules-list');
+    if (!wrap) return;
+    if (!state.rules || state.rules.length === 0) {
+      wrap.innerHTML = `<div class="empty-state">No custom rules yet. Add keywords like "foodpanda" or "upwork" above.</div>`;
+      return;
+    }
+    wrap.innerHTML = state.rules
+      .map(
+        (r) => `
+          <div class="rule-row">
+            <div>
+              <strong>"${escapeHTML(r.keyword)}"</strong> &rarr;
+              <span class="${r.type === 'income' ? 'text-in' : 'text-out'}">${escapeHTML(r.category)}</span>
+              <span class="kpi-meta">(${escapeHTML(r.type)})</span>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" data-del-rule="${escapeHTML(r.id)}" title="Delete rule">&times;</button>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  function openCsvModal() {
+    if (state.wallets.length === 0) {
+      showToast('Create a wallet first.');
+      return;
+    }
+    csvParsedHeaders = [];
+    csvParsedRows = [];
+    document.getElementById('csv-file-input').value = '';
+    document.getElementById('csv-mapper-section').classList.add('hidden');
+    document.getElementById('csv-import-confirm-btn').classList.add('hidden');
+    populateWalletSelect(document.getElementById('csv-wallet'));
+    openModal('csv-modal');
+  }
+
+  function parseCsvMappedRows() {
+    const dateIdx = parseInt(document.getElementById('csv-col-date').value, 10);
+    const noteIdx = parseInt(document.getElementById('csv-col-note').value, 10);
+    const amtIdx = parseInt(document.getElementById('csv-col-amount').value, 10);
+    const creditIdx = parseInt(document.getElementById('csv-col-credit').value, 10);
+    const typeIdx = parseInt(document.getElementById('csv-col-type').value, 10);
+    const catIdx = parseInt(document.getElementById('csv-col-cat').value, 10);
+    const skipDups = document.getElementById('csv-skip-dups').checked;
+    const walletId = document.getElementById('csv-wallet').value;
+
+    const existingKeys = new Set(
+      state.transactions.map((t) => `${t.date}|${Number(t.amount).toFixed(2)}|${(t.note || '').trim().toLowerCase()}`)
+    );
+
+    const parsed = [];
+    let skippedDupCount = 0;
+
+    csvParsedRows.forEach((row) => {
+      const cleanNum = (val) => parseFloat(String(val || '').replace(/[^0-9.-]/g, ''));
+      const rawDate = dateIdx >= 0 ? row[dateIdx] : '';
+      const rawNote = noteIdx >= 0 ? row[noteIdx] : '';
+      const rawType = typeIdx >= 0 ? String(row[typeIdx] || '').toLowerCase() : '';
+      const rawCat = catIdx >= 0 ? String(row[catIdx] || '').trim() : '';
+
+      let type = 'expense';
+      let amount = 0;
+
+      if (creditIdx >= 0) {
+        const debitVal = Math.abs(cleanNum(amtIdx >= 0 ? row[amtIdx] : '')) || 0;
+        const creditVal = Math.abs(cleanNum(row[creditIdx])) || 0;
+        if (creditVal > 0) {
+          type = 'income';
+          amount = creditVal;
+        } else if (debitVal > 0) {
+          type = 'expense';
+          amount = debitVal;
+        }
+      } else {
+        const num = cleanNum(amtIdx >= 0 ? row[amtIdx] : '');
+        if (!Number.isNaN(num) && num !== 0) {
+          amount = Math.abs(num);
+          if (rawType.includes('inc') || rawType.includes('cr')) type = 'income';
+          else if (rawType.includes('exp') || rawType.includes('dr') || rawType.includes('deb')) type = 'expense';
+          else if (rawType.includes('trans')) return;
+          else type = num < 0 ? 'expense' : 'income';
+        }
+      }
+
+      if (!amount || amount <= 0) return;
+
+      const date = normalizeCSVDate(rawDate);
+      const { note, tags } = extractNoteAndTags(rawNote || 'CSV Import');
+      const dupKey = `${date}|${amount.toFixed(2)}|${note.toLowerCase()}`;
+      if (skipDups && existingKeys.has(dupKey)) {
+        skippedDupCount++;
+        return;
+      }
+
+      const cats = getCategories(type);
+      let category = rawCat && cats.includes(rawCat) ? rawCat : '';
+      if (!category) {
+        const learned = learnFromNote(note, type);
+        category = learned?.category || cats[cats.length - 1] || (type === 'income' ? 'Other Income' : 'Other Expense');
+      }
+
+      parsed.push({ id: uid(), type, amount, date, walletId, category, note, tags });
+    });
+
+    return { parsed, skippedDupCount };
+  }
+
+  function buildCsvPreview() {
+    if (!csvParsedRows.length) return;
+    const { parsed, skippedDupCount } = parseCsvMappedRows();
+    const sumEl = document.getElementById('csv-preview-summary');
+    const wrap = document.getElementById('csv-preview-wrap');
+    const btn = document.getElementById('csv-import-confirm-btn');
+
+    sumEl.textContent = `Ready to import ${parsed.length} entries${skippedDupCount > 0 ? ` (${skippedDupCount} duplicates skipped)` : ''}. Showing preview:`;
+    btn.textContent = `Import ${parsed.length} Entries`;
+    btn.classList.toggle('hidden', parsed.length === 0);
+
+    if (parsed.length === 0) {
+      wrap.innerHTML = `<div class="empty-state">No valid new rows matched. Try adjusting the Date / Amount / Credit columns above.</div>`;
+      return;
+    }
+
+    wrap.innerHTML = `
+      <table class="csv-table">
+        <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Auto Category</th><th>Note</th></tr></thead>
+        <tbody>
+          ${parsed
+            .slice(0, 8)
+            .map(
+              (r) => `
+                <tr>
+                  <td>${escapeHTML(r.date)}</td>
+                  <td class="${r.type === 'income' ? 'text-in' : 'text-out'}">${escapeHTML(r.type)}</td>
+                  <td><strong>${escapeHTML(formatMoney(r.amount))}</strong></td>
+                  <td>${escapeHTML(r.category)}</td>
+                  <td>${escapeHTML(r.note)}</td>
+                </tr>
+              `
+            )
+            .join('')}
+        </tbody>
+      </table>
+    `;
   }
 
   function openPresetModal() {
@@ -1788,6 +2356,35 @@
       }
     });
 
+    // Split Transaction controls
+    document.getElementById('tx-split-toggle')?.addEventListener('change', (e) => {
+      syncSplitVisibility();
+      if (e.target.checked && document.querySelectorAll('#tx-splits-rows .split-row').length < 2) {
+        const total = parseFloat(document.getElementById('tx-amount').value) || 0;
+        const cats = getCategories(currentTxType);
+        const half = total > 0 ? Math.round((total / 2) * 100) / 100 : '';
+        const rest = total > 0 ? Math.round((total - half) * 100) / 100 : '';
+        renderSplitRows([
+          { category: document.getElementById('tx-category').value || cats[0], amount: half },
+          { category: cats.find((c) => c !== document.getElementById('tx-category').value) || cats[0], amount: rest },
+        ]);
+      }
+    });
+    document.getElementById('tx-amount')?.addEventListener('input', updateSplitStatus);
+    document.getElementById('tx-splits-rows')?.addEventListener('input', updateSplitStatus);
+    document.getElementById('tx-add-split-btn')?.addEventListener('click', () => {
+      const current = [];
+      document.querySelectorAll('#tx-splits-rows .split-row').forEach((row) => {
+        current.push({
+          category: row.querySelector('.split-cat').value,
+          amount: row.querySelector('.split-amt').value,
+        });
+      });
+      const cats = getCategories(currentTxType);
+      current.push({ category: cats[0] || 'Other Expense', amount: '' });
+      renderSplitRows(current);
+    });
+
     // Submit Transaction
     document.getElementById('tx-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1796,16 +2393,33 @@
       const date = document.getElementById('tx-date').value;
       const walletId = document.getElementById('tx-wallet').value;
       const toWalletId = document.getElementById('tx-to-wallet').value;
-      const category = currentTxType === 'transfer' ? 'Transfer' : document.getElementById('tx-category').value;
-      const rawNote = document.getElementById('tx-note').value.trim();
-      const rawTags = document.getElementById('tx-tags')?.value || '';
-      const { note, tags } = extractNoteAndTags(rawNote, rawTags);
+      const isSplit = currentTxType !== 'transfer' && document.getElementById('tx-split-toggle')?.checked;
+      let category = currentTxType === 'transfer' ? 'Transfer' : document.getElementById('tx-category').value;
+      let splits;
 
       if (!amount || amount <= 0) return;
       if (currentTxType === 'transfer' && walletId === toWalletId) {
         showToast('Choose two different wallets for a transfer.');
         return;
       }
+
+      if (isSplit) {
+        splits = readSplitRows();
+        if (splits.length < 2) {
+          showToast('Add at least 2 non-zero split rows.');
+          return;
+        }
+        const sumSplits = splits.reduce((s, r) => s + r.amount, 0);
+        if (Math.abs(sumSplits - amount) > 0.02) {
+          showToast(`Split rows (${formatMoney(sumSplits)}) must equal total (${formatMoney(amount)}).`);
+          return;
+        }
+        category = 'Split';
+      }
+
+      const rawNote = document.getElementById('tx-note').value.trim();
+      const rawTags = document.getElementById('tx-tags')?.value || '';
+      const { note, tags } = extractNoteAndTags(rawNote, rawTags);
 
       const payload = {
         id: id || uid(),
@@ -1817,6 +2431,7 @@
         category,
         note,
         tags,
+        splits: isSplit ? splits : undefined,
       };
 
       if (id) {
@@ -1934,6 +2549,8 @@
         direction: currentIouDir,
         person: document.getElementById('iou-person').value.trim(),
         amount: parseFloat(document.getElementById('iou-amount').value),
+        paidAmount: 0,
+        payments: [],
         date: document.getElementById('iou-date').value,
         note: document.getElementById('iou-note').value.trim(),
         settled: false,
@@ -1944,8 +2561,228 @@
       showToast('Record saved.');
     });
 
-    // Delegated clicks for dynamic rows, presets, tags, suggestions & cards
+    // Submit Partial / Full IOU Payment
+    document.getElementById('iou-pay-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('iou-pay-id').value;
+      const item = state.ious.find((x) => x.id === id);
+      if (!item) return;
+      const amt = parseFloat(document.getElementById('iou-pay-amount').value);
+      const date = document.getElementById('iou-pay-date').value;
+      const walletId = document.getElementById('iou-pay-wallet').value;
+      const note = document.getElementById('iou-pay-note').value.trim();
+      if (!amt || amt <= 0) return;
+
+      const rem = iouRemaining(item);
+      const applied = Math.min(amt, rem);
+      item.paidAmount = (Number(item.paidAmount) || 0) + applied;
+      item.payments = item.payments || [];
+      item.payments.push({ id: uid(), amount: applied, date, walletId, note });
+      item.settled = iouRemaining(item) <= 0.005;
+
+      if (walletId && walletId !== 'none' && state.wallets.some((w) => w.id === walletId)) {
+        state.transactions.push({
+          id: uid(),
+          type: item.direction === 'lent' ? 'income' : 'expense',
+          amount: applied,
+          date,
+          walletId,
+          category: item.direction === 'lent' ? 'Other Income' : 'Other Expense',
+          note: `${item.direction === 'lent' ? 'Received from' : 'Paid to'} ${item.person}${note ? ' (' + note + ')' : ''}`,
+          tags: ['khata'],
+        });
+      }
+      saveState();
+      closeModal('iou-pay-modal');
+      renderAll();
+      showToast(item.settled ? `Fully settled with ${item.person}!` : `Recorded ${formatMoney(applied)} payment (${formatMoney(iouRemaining(item))} left).`);
+    });
+
+    // Savings Goals Openers & Forms
+    document.getElementById('open-goal-modal-btn')?.addEventListener('click', () => openGoalModal());
+    document.getElementById('goal-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('goal-id').value;
+      const name = document.getElementById('goal-name').value.trim();
+      const target = parseFloat(document.getElementById('goal-target').value);
+      const saved = parseFloat(document.getElementById('goal-saved').value) || 0;
+      const deadline = document.getElementById('goal-deadline').value || '';
+      if (!name || !target || target <= 0) return;
+      if (id) {
+        const g = state.goals.find((x) => x.id === id);
+        if (g) Object.assign(g, { name, target, saved, deadline });
+        showToast('Goal updated.');
+      } else {
+        state.goals.push({ id: uid(), name, target, saved, deadline });
+        showToast('Savings goal added.');
+      }
+      saveState();
+      closeModal('goal-modal');
+      renderAll();
+    });
+    document.getElementById('goal-delete-btn')?.addEventListener('click', () => {
+      const id = document.getElementById('goal-id').value;
+      state.goals = state.goals.filter((g) => g.id !== id);
+      saveState();
+      closeModal('goal-modal');
+      renderAll();
+      showToast('Goal deleted.');
+    });
+    document.getElementById('goal-contrib-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('goal-contrib-id').value;
+      const g = state.goals.find((x) => x.id === id);
+      if (!g) return;
+      const amt = parseFloat(document.getElementById('goal-contrib-amount').value);
+      const fromWalletId = document.getElementById('goal-contrib-wallet').value;
+      if (!amt || amt <= 0) return;
+      g.saved = (Number(g.saved) || 0) + amt;
+
+      if (fromWalletId && fromWalletId !== 'none') {
+        const savingsW = state.wallets.find((w) => w.type === 'Savings' && w.id !== fromWalletId);
+        if (savingsW) {
+          state.transactions.push({
+            id: uid(),
+            type: 'transfer',
+            amount: amt,
+            date: todayISO(),
+            walletId: fromWalletId,
+            toWalletId: savingsW.id,
+            category: 'Transfer',
+            note: `Saved toward ${g.name}`,
+            tags: ['goal'],
+          });
+        }
+      }
+      saveState();
+      closeModal('goal-contrib-modal');
+      renderAll();
+      showToast(`Added ${formatMoney(amt)} to "${g.name}"!`);
+    });
+
+    // Keyword Auto-Rules Openers & Form
+    document.getElementById('open-rules-modal-btn')?.addEventListener('click', openRulesModal);
+    document.getElementById('data-open-rules-btn')?.addEventListener('click', () => { closeModal('data-modal'); openRulesModal(); });
+    document.getElementById('csv-open-rules-btn')?.addEventListener('click', () => { openRulesModal(); });
+    document.getElementById('rule-type')?.addEventListener('change', (e) => {
+      populateCategorySelect(document.getElementById('rule-category'), e.target.value);
+    });
+    document.getElementById('rule-add-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const keyword = document.getElementById('rule-keyword').value.trim().toLowerCase();
+      const type = document.getElementById('rule-type').value;
+      const category = document.getElementById('rule-category').value;
+      if (!keyword) return;
+      state.rules.push({ id: uid(), keyword, type, category });
+      document.getElementById('rule-keyword').value = '';
+      saveState();
+      renderRulesList();
+      if (!document.getElementById('csv-modal').classList.contains('hidden')) buildCsvPreview();
+      showToast(`Rule added: "${keyword}" → ${category}`);
+    });
+
+    // CSV Statement Importer
+    document.getElementById('open-csv-modal-btn')?.addEventListener('click', openCsvModal);
+    document.getElementById('data-import-csv-btn')?.addEventListener('click', () => { closeModal('data-modal'); openCsvModal(); });
+    document.getElementById('csv-file-input')?.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rows = parseCSV(reader.result);
+        if (rows.length < 2) {
+          showToast('CSV needs a header row and at least one data row.');
+          return;
+        }
+        csvParsedHeaders = rows[0];
+        csvParsedRows = rows.slice(1);
+
+        const fillCol = (selId, optional, matchRegex) => {
+          const sel = document.getElementById(selId);
+          const opts = (optional ? `<option value="-1">— None —</option>` : '') +
+            csvParsedHeaders.map((h, i) => `<option value="${i}">${escapeHTML(h || 'Column ' + (i + 1))}</option>`).join('');
+          sel.innerHTML = opts;
+          const idx = csvParsedHeaders.findIndex((h) => matchRegex.test(String(h || '')));
+          sel.value = idx >= 0 ? String(idx) : optional ? '-1' : '0';
+        };
+
+        fillCol('csv-col-date', false, /date|time|day/i);
+        fillCol('csv-col-note', false, /note|desc|narr|memo|merchant|detail|particular/i);
+        fillCol('csv-col-amount', false, /amount|debit|out|withdraw|value/i);
+        fillCol('csv-col-credit', true, /credit|deposit|inflow/i);
+        fillCol('csv-col-type', true, /^type$|dr\/cr|direction/i);
+        fillCol('csv-col-cat', true, /cat|group/i);
+
+        document.getElementById('csv-mapper-section').classList.remove('hidden');
+        buildCsvPreview();
+      };
+      reader.readAsText(file);
+    });
+    ['csv-col-date', 'csv-col-note', 'csv-col-amount', 'csv-col-credit', 'csv-col-type', 'csv-col-cat', 'csv-skip-dups', 'csv-wallet'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', buildCsvPreview);
+    });
+    document.getElementById('csv-import-confirm-btn')?.addEventListener('click', () => {
+      const { parsed } = parseCsvMappedRows();
+      if (!parsed.length) return;
+      const importedIds = new Set(parsed.map((x) => x.id));
+      state.transactions.push(...parsed);
+      saveState();
+      closeModal('csv-modal');
+      renderAll();
+      showToast(`Imported ${parsed.length} entries from CSV!`, () => {
+        state.transactions = state.transactions.filter((t) => !importedIds.has(t.id));
+        saveState();
+        renderAll();
+      });
+    });
+
+    // Delegated clicks for dynamic rows, presets, tags, suggestions, goals, IOUs & cards
     document.addEventListener('click', (e) => {
+      const delSplit = e.target.closest('[data-del-split]');
+      if (delSplit) {
+        const idx = parseInt(delSplit.dataset.delSplit, 10);
+        const cur = [];
+        document.querySelectorAll('#tx-splits-rows .split-row').forEach((row, i) => {
+          if (i !== idx) cur.push({ category: row.querySelector('.split-cat').value, amount: row.querySelector('.split-amt').value });
+        });
+        renderSplitRows(cur);
+        return;
+      }
+
+      const payIou = e.target.closest('[data-pay-iou]');
+      if (payIou) {
+        openIouPayModal(payIou.dataset.payIou);
+        return;
+      }
+
+      const copyIou = e.target.closest('[data-copy-iou]');
+      if (copyIou) {
+        copyIouReminder(copyIou.dataset.copyIou);
+        return;
+      }
+
+      const editGoal = e.target.closest('[data-edit-goal]');
+      if (editGoal) {
+        const g = state.goals.find((x) => x.id === editGoal.dataset.editGoal);
+        if (g) openGoalModal(g);
+        return;
+      }
+
+      const contribGoal = e.target.closest('[data-contrib-goal]');
+      if (contribGoal) {
+        openGoalContribModal(contribGoal.dataset.contribGoal);
+        return;
+      }
+
+      const delRule = e.target.closest('[data-del-rule]');
+      if (delRule) {
+        state.rules = state.rules.filter((r) => r.id !== delRule.dataset.delRule);
+        saveState();
+        renderRulesList();
+        if (!document.getElementById('csv-modal').classList.contains('hidden')) buildCsvPreview();
+        return;
+      }
+
       const delPreset = e.target.closest('[data-del-preset]');
       if (delPreset) {
         e.stopPropagation();
