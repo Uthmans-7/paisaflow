@@ -8,7 +8,13 @@
 import { DEFAULT_FX_RATES } from '../config/constants.js';
 import { todayISO, uid } from '../domain/dates.js';
 import { computeWalletBalances, mergeWallet } from '../domain/ledger.js';
-import { formatMoney, formatMoneyIn, roundMoney } from '../domain/money.js';
+import {
+  convertCurrency,
+  formatMoney,
+  formatMoneyIn,
+  getWalletCurrency,
+  roundMoney,
+} from '../domain/money.js';
 import { computeNetWorthSummary, estimateZakat, simulateDebtPayoff } from '../domain/wealth.js';
 import { store } from '../state/store.js';
 import { renderNetWorthChart } from './charts.js';
@@ -304,7 +310,26 @@ export function openGoalContribModal(goalId) {
         (w) => `<option value="${escapeHTML(w.id)}">Transfer from ${escapeHTML(w.name)}</option>`
       )
       .join('');
+  syncGoalTargetField();
   openModal('goal-contrib-modal');
+}
+
+/** Ask where the money goes once a wallet to take it from is chosen. */
+function syncGoalTargetField() {
+  const { wallets } = store.state;
+  const fromId = /** @type {HTMLSelectElement} */ (document.getElementById('goal-contrib-wallet'))
+    .value;
+  const others = wallets.filter((w) => w.id !== fromId);
+  const targetSel = /** @type {HTMLSelectElement} */ (
+    document.getElementById('goal-contrib-target')
+  );
+  const savings = others.find((w) => w.type === 'Savings');
+  targetSel.innerHTML =
+    others
+      .map((w) => `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`)
+      .join('') + `<option value="new">New "Savings" wallet</option>`;
+  targetSel.value = savings ? savings.id : 'new';
+  document.getElementById('goal-target-field')?.classList.toggle('hidden', fromId === 'none');
 }
 
 export function renderPayoffComparison() {
@@ -607,6 +632,7 @@ export function bindWealthEvents() {
     removeWithUndo('goals', id, (x) => `"${x.name}"`);
   });
 
+  document.getElementById('goal-contrib-wallet')?.addEventListener('change', syncGoalTargetField);
   document.getElementById('goal-contrib-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const id = /** @type {HTMLInputElement} */ (document.getElementById('goal-contrib-id')).value;
@@ -619,28 +645,39 @@ export function bindWealthEvents() {
       document.getElementById('goal-contrib-wallet')
     ).value;
     if (!amt || amt <= 0) return;
+    const undo = snapshotForUndo(['goals', 'wallets', 'transactions']);
     g.saved = (Number(g.saved) || 0) + amt;
-    if (fromWalletId && fromWalletId !== 'none') {
-      const savingsWallet = store.state.wallets.find(
-        (w) => w.type === 'Savings' && w.id !== fromWalletId
-      );
-      if (savingsWallet) {
-        store.state.transactions.push({
-          id: uid(),
-          type: 'transfer',
-          amount: amt,
-          date: todayISO(),
-          walletId: fromWalletId,
-          toWalletId: savingsWallet.id,
-          category: 'Transfer',
-          note: `Goal contribution: ${g.name}`,
-          tags: ['goal'],
-        });
+    let movedText = '';
+    const from = store.state.wallets.find((w) => w.id === fromWalletId);
+    if (from) {
+      const targetId = /** @type {HTMLSelectElement} */ (
+        document.getElementById('goal-contrib-target')
+      ).value;
+      const fromCur = getWalletCurrency(store.state, from.id);
+      let to = store.state.wallets.find((w) => w.id === targetId);
+      if (!to) {
+        to = { id: uid(), name: 'Savings', type: 'Savings', currency: fromCur, openingBalance: 0 };
+        store.state.wallets.push(to);
       }
+      const mainCur = store.state.currency || 'PKR';
+      // Goals are kept in the main currency
+      const amount = roundMoney(convertCurrency(amt, mainCur, fromCur, store.state.fxRates));
+      store.state.transactions.push({
+        id: uid(),
+        type: 'transfer',
+        amount,
+        date: todayISO(),
+        walletId: from.id,
+        toWalletId: to.id,
+        category: 'Transfer',
+        note: `Goal contribution: ${g.name}`,
+        tags: ['goal'],
+      });
+      movedText = ` ${formatMoneyIn(amount, fromCur)} moved from ${from.name} to ${to.name}.`;
     }
     closeModal('goal-contrib-modal');
     store.commit();
-    showToast(`Added ${formatMoney(store.state, amt)} toward "${g.name}"!`);
+    showToast(`Added ${formatMoney(store.state, amt)} toward "${g.name}"!${movedText}`, undo);
   });
 
   document.addEventListener('click', (e) => {
