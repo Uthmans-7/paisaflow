@@ -1433,6 +1433,11 @@
   transform: scale(0.96);
 }
 
+.pin-key:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .pin-key-muted {
   font-size: 13px;
   font-weight: 500;

@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { SCHEMA_VERSION } from '../src/config/constants.js';
-import { decryptBlobToState, encryptStateToBlob, hashPin } from '../src/storage/crypto.js';
+import {
+  decryptBlobToState,
+  encryptStateToBlob,
+  hashPin,
+  pinWaitMs,
+} from '../src/storage/crypto.js';
 import { buildEmptyState, migrateState } from '../src/storage/schema.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -155,5 +160,14 @@ describe('App Integrity: DOM IDs & Offline Service Worker Assets', () => {
     assert.equal(isIosSafariNotInstalled(iosSafari, true), false);
     assert.equal(isIosSafariNotInstalled(iosChrome, false), false);
     assert.equal(isIosSafariNotInstalled(androidChrome, false), false);
+  });
+});
+
+describe('PIN guesses', () => {
+  it('waits longer after each wrong PIN from the 5th on', () => {
+    assert.deepEqual(
+      [0, 4, 5, 6, 7, 10, 500].map((n) => pinWaitMs(n) / 1000),
+      [0, 0, 30, 60, 120, 900, 900]
+    );
   });
 });

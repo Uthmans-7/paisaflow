@@ -6,6 +6,7 @@
 export const STORAGE_KEY = 'paisaflow_v1_state';
 export const SCHEMA_VERSION = 2;
 export const PIN_SESSION_KEY = 'paisaflow_pin_unlocked';
+export const PIN_TRIES_KEY = 'paisaflow_pin_tries';
 export const RECEIPT_DB_NAME = 'paisaflow_receipts_v1';
 export const RECEIPT_STORE = 'receipts';
 

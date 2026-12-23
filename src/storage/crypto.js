@@ -31,6 +31,19 @@ export async function hashPin(pin) {
   return 'fnv_' + (h >>> 0).toString(16);
 }
 
+const FREE_PIN_TRIES = 5;
+
+/**
+ * How long the keypad stays locked after a number of wrong PINs in a row: nothing at first,
+ * 30 seconds on the 5th, then double each time, up to 15 minutes.
+ * @param {number} wrongTries
+ * @returns {number} milliseconds
+ */
+export function pinWaitMs(wrongTries) {
+  if (wrongTries < FREE_PIN_TRIES) return 0;
+  return Math.min(30 * 2 ** (wrongTries - FREE_PIN_TRIES), 15 * 60) * 1000;
+}
+
 /**
  * @param {Uint8Array} bytes
  * @returns {string}
