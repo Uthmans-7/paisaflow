@@ -1,0 +1,25 @@
+name: CI — Tests & Integrity Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit test suite
+        run: npm test
+
+      - name: Verify Service Worker & manifest JSON
+        run: |
+          node --check sw.js
+          node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'))"

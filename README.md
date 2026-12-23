@@ -37,10 +37,36 @@ A clean, zero-dependency, **installable offline PWA** designed to answer one que
 - **Split with Friend (Auto-Khata):** Log a shared expense and automatically create your friend's `lent` Khata IOU (with 1-click 50% split) in the same step.
 - **Privacy Blur (`P` shortcut) & Dark Mode:** Blur balances in public with one tap.
 
-## Running Locally
+## Architecture (Modular ES Modules — Zero Build Step)
 
-No build step or dependencies required—just open `index.html` in any browser, or run:
+PaisaFlow uses native browser ES Modules with a strict 4-layer separation so financial math is 100% pure and testable, storage is swappable (e.g., future cloud sync), and UI modules stay small:
+
+```text
+styles/          # Modular CSS cascade (tokens, base, layout, components, responsive, print)
+src/
+├── main.js      # Bootstrap, tab/mobile nav wiring, shortcuts, PWA & Service Worker
+├── config/      # Currencies, default FX rates, categories, keyword hints
+├── domain/      # Pure DOM-free financial engine (dates, money, ledger, budgets, wealth, khata, parsers, analytics)
+├── storage/     # Versioned schema migrations, repository adapter, IndexedDB receipts, AES-256-GCM crypto
+├── state/       # Centralized reactive store
+└── ui/          # Thin tab renderers, SVG charts, and modal controllers
+tests/           # Automated Node unit tests (node --test)
+```
+
+## Running Locally & Code Quality
+
+Serve locally (required for ES Modules & Service Worker):
 
 ```bash
 python3 -m http.server 8080
 ```
+
+Run automated tests, ESLint, and Prettier checks:
+
+```bash
+npm test          # Run unit tests (node --test)
+npm run lint      # Strict ESLint checks
+npm run format    # Format code with Prettier
+npm run check     # Lint + unit tests
+```
+

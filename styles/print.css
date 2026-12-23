@@ -1,0 +1,37 @@
+/* Print / Save-as-PDF Executive Statement Layout */
+
+/* Print / Save as PDF clean statement layout */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .app-shell,
+  .toast,
+  .pin-overlay,
+  .mobile-bottom-nav,
+  .mobile-fab,
+  .modal-backdrop:not(#report-modal),
+  .no-print {
+    display: none !important;
+  }
+  #report-modal {
+    position: static !important;
+    display: block !important;
+    background: transparent !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+  #report-modal .modal-card-report {
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .privacy-blur .money-val {
+    filter: none !important;
+  }
+}

@@ -1,0 +1,99 @@
+// @ts-check
+/**
+ * Centralized application state store (persisted domain state + transient UI state)
+ * with pub/sub reactivity and repository-backed persistence.
+ */
+
+import { getActiveDateRange, todayISO } from '../domain/dates.js';
+import { getPeriodTransactions } from '../domain/ledger.js';
+import { LocalStorageRepository } from '../storage/repository.js';
+
+const repo = new LocalStorageRepository();
+
+/** @type {Set<() => void>} */
+const listeners = new Set();
+
+export const store = {
+  state: repo.load(),
+  ui: {
+    selectedMonth: todayISO().slice(0, 7),
+    periodMode: 'month',
+    customRangeStart: '',
+    customRangeEnd: '',
+    activeTab: 'overview',
+    selectedHeatmapDate: '',
+    forecastIncludeAvgSpend: false,
+    backupNudgeDismissed: false,
+    dueBillsDismissed: false,
+    txReviewOnly: false,
+    txBulkMode: false,
+    txBulkSelected: new Set(),
+    /** @type {string[]} */
+    lastFilteredTxIds: [],
+  },
+
+  /**
+   * Persist state and notify all subscribers.
+   * @param {boolean} [markDirty=true]
+   */
+  commit(markDirty = true) {
+    if (markDirty && !this.state.isDemo) {
+      this.state.unsavedChanges = (Number(this.state.unsavedChanges) || 0) + 1;
+    }
+    repo.save(this.state);
+    this.notify();
+  },
+
+  /**
+   * Persist state without triggering a full re-render.
+   * @param {boolean} [markDirty=true]
+   */
+  saveQuiet(markDirty = true) {
+    if (markDirty && !this.state.isDemo) {
+      this.state.unsavedChanges = (Number(this.state.unsavedChanges) || 0) + 1;
+    }
+    repo.save(this.state);
+  },
+
+  /**
+   * Replace entire domain state (e.g. restore backup, load demo, reset empty).
+   * @param {any} nextState
+   */
+  replaceState(nextState) {
+    this.state = nextState;
+    repo.save(this.state);
+    this.notify();
+  },
+
+  /**
+   * Subscribe to store updates.
+   * @param {() => void} fn
+   */
+  subscribe(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
+
+  notify() {
+    listeners.forEach((fn) => fn());
+  },
+
+  getActiveRange() {
+    return getActiveDateRange({
+      periodMode: this.ui.periodMode,
+      selectedMonth: this.ui.selectedMonth,
+      customRangeStart: this.ui.customRangeStart,
+      customRangeEnd: this.ui.customRangeEnd,
+      paydayStartDay: this.state.paydayStartDay || 1,
+    });
+  },
+
+  getPeriodTxs() {
+    return getPeriodTransactions(this.state, {
+      periodMode: this.ui.periodMode,
+      selectedMonth: this.ui.selectedMonth,
+      customRangeStart: this.ui.customRangeStart,
+      customRangeEnd: this.ui.customRangeEnd,
+    });
+  },
+};

@@ -1,0 +1,183 @@
+/* Base Reset, Typography, Controls & Utilities */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Buttons & Inputs */
+button, input, select {
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.btn-primary, .btn-secondary, .btn-ghost, .btn-danger, .icon-btn {
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 500;
+  transition: background 140ms ease, border-color 140ms ease, transform 100ms ease, opacity 140ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border: 1px solid transparent;
+  padding: 8px 14px;
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-primary:active {
+  transform: translateY(1px);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  padding: 6px 10px;
+}
+
+.btn-ghost:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+
+.btn-danger {
+  background: var(--out-soft);
+  color: var(--out);
+  border: 1px solid transparent;
+  padding: 8px 12px;
+}
+
+.btn-danger:hover {
+  filter: brightness(0.95);
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0;
+}
+
+.month-switcher .icon-btn {
+  border: 0;
+  background: transparent;
+  width: 28px;
+  height: 28px;
+}
+
+.icon-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.input, .select, .select-compact {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  outline: none;
+  width: 100%;
+  transition: border-color 140ms ease;
+}
+
+.select-compact {
+  width: auto;
+  padding: 7px 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.input:focus, .select:focus, .select-compact:focus {
+  border-color: var(--primary);
+}
+
+.input-lg {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+kbd {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--text);
+  color: var(--bg);
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-md);
+  z-index: 200;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Privacy Blur Mode */
+.privacy-blur .money-val,
+.privacy-blur .kpi-value,
+.privacy-blur .wallet-balance,
+.privacy-blur .tx-amount,
+.privacy-blur .breakdown-amount,
+.privacy-blur .safe-amount {
+  filter: blur(7px);
+  user-select: none;
+  transition: filter 160ms ease;
+}
+
+.icon-btn.active-toggle {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: transparent;
+}

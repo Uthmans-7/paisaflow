@@ -1,0 +1,282 @@
+// @ts-check
+/**
+ * PaisaFlow Entry Point:
+ * Wires the centralized store, tab views, modal controllers, global navigation,
+ * keyboard shortcuts, PWA install prompt, Service Worker, and PIN lock gate.
+ */
+
+import { shiftMonth } from './domain/dates.js';
+import { store } from './state/store.js';
+import { buildEmptyState } from './storage/schema.js';
+import { bindBudgetsEvents, renderBudgetsAndBillsTab } from './ui/budgets.js';
+import { closeModal, duplicateTransaction, showToast } from './ui/dom.js';
+import { bindKhataEvents, renderIousTab } from './ui/khata.js';
+import { bindLedgerEvents, renderTransactionsTab } from './ui/ledger.js';
+import { bindImportModalEvents, openCategoryModal } from './ui/modals/importModals.js';
+import {
+  bindSecurityReportEvents,
+  handlePinBackspace,
+  handlePinDigit,
+  initPinGate,
+  renderBackupAndSecurityUI,
+} from './ui/modals/securityReport.js';
+import { bindTxModalEvents, openTxModal } from './ui/modals/txModal.js';
+import { bindOverviewEvents, renderOverview } from './ui/overview.js';
+import { bindWealthEvents, renderWalletsTab } from './ui/wealth.js';
+
+function renderAll() {
+  const { state } = store;
+  document.documentElement.setAttribute('data-theme', state.theme || 'light');
+  document.documentElement.classList.toggle('privacy-blur', !!state.privacyBlur);
+  document
+    .getElementById('privacy-toggle-btn')
+    ?.classList.toggle('active-toggle', !!state.privacyBlur);
+  const curSel = /** @type {HTMLSelectElement | null} */ (
+    document.getElementById('currency-select')
+  );
+  if (curSel) curSel.value = state.currency || 'PKR';
+  const monthLabel = document.getElementById('current-month-label');
+  if (monthLabel) monthLabel.textContent = store.getActiveRange().label;
+  document.getElementById('demo-banner')?.classList.toggle('hidden', !state.isDemo);
+
+  const periodTxs = store.getPeriodTxs();
+  const txBadge = document.getElementById('tx-count-badge');
+  if (txBadge) txBadge.textContent = String(periodTxs.length);
+  const openIous = state.ious.filter((x) => !x.settled);
+  const iouBadge = document.getElementById('iou-count-badge');
+  if (iouBadge) iouBadge.textContent = String(openIous.length);
+  document.getElementById('mobile-iou-dot')?.classList.toggle('hidden', openIous.length === 0);
+
+  renderOverview(periodTxs);
+  renderTransactionsTab(periodTxs);
+  renderWalletsTab();
+  renderBudgetsAndBillsTab(periodTxs);
+  renderIousTab();
+  renderBackupAndSecurityUI();
+}
+
+function bindShellEvents() {
+  function syncMobileNavActive(tabName) {
+    document.querySelectorAll('[data-mobile-tab]').forEach((mb) => {
+      mb.classList.toggle('active', mb.getAttribute('data-mobile-tab') === tabName);
+    });
+  }
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab') || 'overview';
+      store.ui.activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document
+        .querySelectorAll('.tab-panel')
+        .forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+      syncMobileNavActive(tab);
+    });
+  });
+
+  document.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-mobile-tab') || 'overview';
+      /** @type {HTMLElement | null} */ (
+        document.querySelector(`.tab-btn[data-tab="${target}"]`)
+      )?.click();
+      syncMobileNavActive(target);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.getElementById('mobile-tools-btn')?.addEventListener('click', () => {
+    document.getElementById('topbar-extra-tools')?.classList.toggle('open');
+  });
+
+  document.getElementById('view-all-tx-btn')?.addEventListener('click', () => {
+    /** @type {HTMLElement | null} */ (
+      document.querySelector('.tab-btn[data-tab="transactions"]')
+    )?.click();
+  });
+
+  document.getElementById('prev-month-btn')?.addEventListener('click', () => {
+    store.ui.periodMode = 'month';
+    store.ui.selectedMonth = shiftMonth(store.ui.selectedMonth, -1);
+    store.notify();
+  });
+
+  document.getElementById('next-month-btn')?.addEventListener('click', () => {
+    store.ui.periodMode = 'month';
+    store.ui.selectedMonth = shiftMonth(store.ui.selectedMonth, 1);
+    store.notify();
+  });
+
+  document.getElementById('currency-select')?.addEventListener('change', (e) => {
+    store.state.currency = /** @type {HTMLSelectElement} */ (e.target).value;
+    store.commit(false);
+  });
+
+  document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
+    store.state.theme = store.state.theme === 'dark' ? 'light' : 'dark';
+    store.commit(false);
+  });
+
+  document.getElementById('privacy-toggle-btn')?.addEventListener('click', () => {
+    store.state.privacyBlur = !store.state.privacyBlur;
+    store.commit(false);
+    showToast(store.state.privacyBlur ? 'Privacy blur on.' : 'Amounts visible.');
+  });
+
+  document.getElementById('clear-demo-btn')?.addEventListener('click', () => {
+    if (!confirm('Clear sample data and start fresh with your own Cash & Bank wallets?')) return;
+    store.replaceState(buildEmptyState(store.state.currency, store.state.theme));
+    showToast('Started fresh! Add your wallet balances or first entry.');
+  });
+
+  document.querySelectorAll('.close-modal').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close') || ''));
+  });
+  document.querySelectorAll('.modal-backdrop').forEach((bg) => {
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg) closeModal(bg.id);
+    });
+  });
+
+  // Shared transaction row click actions (duplicate, filter tag, bulk checkbox, approve review, edit)
+  document.addEventListener('click', (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+
+    const dupTx = target.closest('[data-dup-tx]');
+    if (dupTx) {
+      e.stopPropagation();
+      duplicateTransaction(dupTx.getAttribute('data-dup-tx') || '');
+      return;
+    }
+
+    const tagBtn = target.closest('[data-filter-tag]');
+    if (tagBtn) {
+      e.stopPropagation();
+      const tg = tagBtn.getAttribute('data-filter-tag') || 'all';
+      /** @type {HTMLElement | null} */ (
+        document.querySelector('.tab-btn[data-tab="transactions"]')
+      )?.click();
+      const tagSel = /** @type {HTMLSelectElement | null} */ (
+        document.getElementById('tx-filter-tag')
+      );
+      if (tagSel) {
+        tagSel.value = tg;
+        renderTransactionsTab();
+      }
+      return;
+    }
+
+    const bulkChk = target.closest('[data-bulk-check]');
+    if (bulkChk) {
+      e.stopPropagation();
+      const id = bulkChk.getAttribute('data-bulk-check') || '';
+      if (/** @type {HTMLInputElement} */ (bulkChk).checked) store.ui.txBulkSelected.add(id);
+      else store.ui.txBulkSelected.delete(id);
+      const cEl = document.getElementById('tx-bulk-count');
+      if (cEl) cEl.innerHTML = `<strong>${store.ui.txBulkSelected.size}</strong> selected`;
+      return;
+    }
+
+    const approveTx = target.closest('[data-approve-tx]');
+    if (approveTx) {
+      e.stopPropagation();
+      const tx = store.state.transactions.find(
+        (t) => t.id === approveTx.getAttribute('data-approve-tx')
+      );
+      if (tx) {
+        delete tx.needsReview;
+        store.commit();
+        showToast('Marked as reviewed.');
+      }
+      return;
+    }
+
+    const txEl = target.closest('[data-edit-tx]');
+    if (txEl) {
+      const id = txEl.getAttribute('data-edit-tx') || '';
+      if (store.ui.txBulkMode && store.ui.activeTab === 'transactions') {
+        if (store.ui.txBulkSelected.has(id)) store.ui.txBulkSelected.delete(id);
+        else store.ui.txBulkSelected.add(id);
+        renderTransactionsTab();
+        return;
+      }
+      const tx = store.state.transactions.find((t) => t.id === id);
+      if (tx) openTxModal(tx);
+    }
+  });
+
+  // Keyboard shortcuts + PIN keyboard support
+  document.addEventListener('keydown', (e) => {
+    const pinOverlay = document.getElementById('pin-lock-overlay');
+    if (pinOverlay && !pinOverlay.classList.contains('hidden')) {
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault();
+        handlePinDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handlePinBackspace();
+      }
+      return;
+    }
+
+    const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '');
+    const hasModal = !!document.querySelector('.modal-backdrop:not(.hidden)');
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
+    } else if ((e.key === 'n' || e.key === 'N') && !inField && !hasModal) {
+      e.preventDefault();
+      openTxModal();
+    } else if ((e.key === 'p' || e.key === 'P') && !inField && !hasModal) {
+      e.preventDefault();
+      store.state.privacyBlur = !store.state.privacyBlur;
+      store.commit(false);
+      showToast(store.state.privacyBlur ? 'Privacy blur on.' : 'Amounts visible.');
+    }
+  });
+
+  // PWA Install Prompt
+  let deferredPrompt = null;
+  const installBtn = document.getElementById('install-pwa-btn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (installBtn) installBtn.classList.remove('hidden');
+  });
+  installBtn?.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    installBtn.classList.add('hidden');
+    if (choice && choice.outcome === 'accepted') showToast('PaisaFlow installed!');
+  });
+  window.addEventListener('appinstalled', () => {
+    if (installBtn) installBtn.classList.add('hidden');
+    showToast('PaisaFlow installed on your device!');
+  });
+}
+
+function registerServiceWorker() {
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost')
+  ) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+}
+
+store.subscribe(renderAll);
+bindShellEvents();
+bindOverviewEvents({ openTxModal, renderLedgerTab: () => renderTransactionsTab() });
+bindLedgerEvents();
+bindWealthEvents();
+bindBudgetsEvents();
+bindKhataEvents();
+bindTxModalEvents({ openCategoryModal });
+bindImportModalEvents();
+bindSecurityReportEvents();
+registerServiceWorker();
+renderAll();
+initPinGate();

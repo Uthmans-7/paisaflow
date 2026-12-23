@@ -1,0 +1,65 @@
+/* Design Tokens — Light & Dark Themes */
+
+:root {
+  --bg: hsl(40, 22%, 96%);
+  --surface: hsl(40, 20%, 99%);
+  --surface-subtle: hsl(38, 18%, 94%);
+  --surface-hover: hsl(38, 16%, 91%);
+  --border: hsl(36, 14%, 87%);
+  --border-strong: hsl(36, 12%, 78%);
+
+  --text: hsl(220, 22%, 14%);
+  --text-muted: hsl(220, 10%, 44%);
+  --text-faint: hsl(220, 8%, 58%);
+
+  --primary: hsl(160, 44%, 25%);
+  --primary-hover: hsl(160, 44%, 20%);
+  --primary-fg: hsl(40, 30%, 98%);
+
+  --in: hsl(156, 52%, 30%);
+  --in-soft: hsl(156, 46%, 93%);
+  --out: hsl(11, 64%, 46%);
+  --out-soft: hsl(11, 64%, 94%);
+  --transfer: hsl(212, 48%, 42%);
+  --transfer-soft: hsl(212, 50%, 94%);
+  --warn: hsl(36, 78%, 44%);
+  --warn-soft: hsl(38, 86%, 92%);
+
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-md: 0 8px 28px rgba(24, 24, 27, 0.08);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Newsreader', Georgia, serif;
+}
+
+[data-theme="dark"] {
+  --bg: hsl(220, 14%, 10%);
+  --surface: hsl(220, 13%, 14%);
+  --surface-subtle: hsl(220, 12%, 18%);
+  --surface-hover: hsl(220, 12%, 22%);
+  --border: hsl(220, 11%, 23%);
+  --border-strong: hsl(220, 10%, 32%);
+
+  --text: hsl(40, 18%, 93%);
+  --text-muted: hsl(220, 9%, 66%);
+  --text-faint: hsl(220, 8%, 50%);
+
+  --primary: hsl(156, 46%, 44%);
+  --primary-hover: hsl(156, 48%, 50%);
+  --primary-fg: hsl(220, 20%, 10%);
+
+  --in: hsl(156, 54%, 52%);
+  --in-soft: hsla(156, 52%, 44%, 0.14);
+  --out: hsl(12, 74%, 62%);
+  --out-soft: hsla(12, 74%, 56%, 0.14);
+  --transfer: hsl(210, 72%, 64%);
+  --transfer-soft: hsla(210, 72%, 60%, 0.14);
+  --warn: hsl(38, 86%, 58%);
+  --warn-soft: hsla(38, 86%, 54%, 0.14);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+}

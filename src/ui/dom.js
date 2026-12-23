@@ -1,0 +1,229 @@
+// @ts-check
+/**
+ * Shared DOM helpers: HTML escaping, modals, select population, toasts, file downloads,
+ * and shared transaction row renderer.
+ */
+
+import { monthKeyFromDate, todayISO, uid } from '../domain/dates.js';
+import { getCategories } from '../domain/ledger.js';
+import {
+  formatMoney,
+  formatMoneyIn,
+  getWalletCurrency,
+  getWalletName,
+  txAmountPrimary,
+} from '../domain/money.js';
+import { store } from '../state/store.js';
+
+/**
+ * Safely escape text for HTML attribute and element interpolation.
+ * @param {any} str
+ * @returns {string}
+ */
+export function escapeHTML(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** @param {string} id */
+export function openModal(id) {
+  document.getElementById(id)?.classList.remove('hidden');
+}
+
+/** @param {string} id */
+export function closeModal(id) {
+  document.getElementById(id)?.classList.add('hidden');
+}
+
+/**
+ * Populate a <select> with current wallets.
+ * @param {HTMLSelectElement | null} selectEl
+ * @param {string} [selectedId]
+ */
+export function populateWalletSelect(selectEl, selectedId) {
+  if (!selectEl) return;
+  selectEl.innerHTML = store.state.wallets
+    .map((w) => `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`)
+    .join('');
+  if (selectedId && store.state.wallets.some((w) => w.id === selectedId)) {
+    selectEl.value = selectedId;
+  }
+}
+
+/**
+ * Populate a <select> with categories for a transaction type.
+ * @param {HTMLSelectElement | null} selectEl
+ * @param {string} type
+ * @param {string} [selectedVal]
+ */
+export function populateCategorySelect(selectEl, type, selectedVal) {
+  if (!selectEl) return;
+  const list = [...getCategories(store.state, type)];
+  if (selectedVal && !list.includes(selectedVal)) list.push(selectedVal);
+  selectEl.innerHTML = list
+    .map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`)
+    .join('');
+  if (selectedVal && list.includes(selectedVal)) selectEl.value = selectedVal;
+}
+
+let toastTimer = null;
+
+/**
+ * Show a temporary toast message with an optional Undo action button.
+ * @param {string} msg
+ * @param {(() => void) | null} [undoFn=null]
+ */
+export function showToast(msg, undoFn = null) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.innerHTML = '';
+  const textSpan = document.createElement('span');
+  textSpan.textContent = msg;
+  el.appendChild(textSpan);
+  if (typeof undoFn === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo-btn';
+    btn.textContent = 'Undo';
+    btn.addEventListener('click', () => {
+      undoFn();
+      el.classList.add('hidden');
+    });
+    el.appendChild(btn);
+  }
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), undoFn ? 5000 : 2400);
+}
+
+/**
+ * Trigger a client-side file download.
+ * @param {string} filename
+ * @param {string} content
+ * @param {string} mime
+ */
+export function downloadFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Duplicate a transaction to today's date with Undo toast.
+ * @param {string} txId
+ */
+export function duplicateTransaction(txId) {
+  const orig = store.state.transactions.find((t) => t.id === txId);
+  if (!orig) return;
+  const copy = {
+    ...orig,
+    id: uid(),
+    date: todayISO(),
+    tags: [...(orig.tags || [])],
+    splits: orig.splits ? orig.splits.map((s) => ({ ...s })) : undefined,
+  };
+  store.state.transactions.push(copy);
+  if (store.ui.selectedMonth !== 'ALL') store.ui.selectedMonth = monthKeyFromDate(copy.date);
+  store.commit();
+  showToast(`Duplicated "${copy.note || copy.category}" to today.`, () => {
+    store.state.transactions = store.state.transactions.filter((t) => t.id !== copy.id);
+    store.commit();
+  });
+}
+
+/**
+ * Render a single transaction row (shared by Overview, Ledger, Heatmap, and Category Trend modal).
+ * @param {any} tx
+ * @param {boolean} [inLedger=false]
+ * @returns {string}
+ */
+export function renderTxRowHTML(tx, inLedger = false) {
+  const { state, ui } = store;
+  const isExp = tx.type === 'expense';
+  const isInc = tx.type === 'income';
+  const hasSplits = Array.isArray(tx.splits) && tx.splits.length > 1;
+  const label = hasSplits
+    ? `Split (${tx.splits.length})`
+    : isExp
+      ? tx.category
+      : isInc
+        ? tx.category
+        : 'Transfer';
+  const wCur = getWalletCurrency(state, tx.walletId);
+  const walletDesc =
+    tx.type === 'transfer'
+      ? `${getWalletName(state, tx.walletId)} → ${getWalletName(state, tx.toWalletId)}`
+      : getWalletName(state, tx.walletId);
+  const nativeDisplay = isExp
+    ? `-${formatMoneyIn(tx.amount, wCur)}`
+    : isInc
+      ? `+${formatMoneyIn(tx.amount, wCur)}`
+      : formatMoneyIn(tx.amount, wCur);
+  const toCur = tx.toWalletId ? getWalletCurrency(state, tx.toWalletId) : wCur;
+  const convertedHint =
+    tx.type === 'transfer' && Number(tx.toAmount) > 0 && toCur !== wCur
+      ? `<div class="item-sub money-val">→ ${escapeHTML(formatMoneyIn(tx.toAmount, toCur))}</div>`
+      : wCur !== (state.currency || 'PKR')
+        ? `<div class="item-sub money-val">≈ ${escapeHTML(formatMoney(state, txAmountPrimary(state, tx)))}</div>`
+        : '';
+  const amtClass = isExp ? 'text-out' : isInc ? 'text-in' : 'text-transfer';
+  const title = tx.note ? tx.note : label;
+  const splitSummary = hasSplits
+    ? `<span>&middot;</span><span>${tx.splits
+        .map((s) => `${escapeHTML(s.category)} ${escapeHTML(formatMoneyIn(s.amount, wCur))}`)
+        .join(', ')}</span>`
+    : '';
+  const tagsHTML = (tx.tags || [])
+    .map(
+      (tg) =>
+        `<button type="button" class="tag-pill" data-filter-tag="${escapeHTML(tg)}">#${escapeHTML(tg)}</button>`
+    )
+    .join('');
+  const reviewHTML = tx.needsReview
+    ? `<span class="review-pill">Needs Review</span><button type="button" class="approve-btn" data-approve-tx="${escapeHTML(tx.id)}" title="Mark reviewed">✓</button>`
+    : '';
+  const receiptHTML = tx.hasReceipt
+    ? `<span class="receipt-pill" title="Receipt attached">📎 Receipt</span>`
+    : '';
+  const bulkCheckbox =
+    inLedger && ui.txBulkMode
+      ? `<input type="checkbox" class="tx-bulk-check" data-bulk-check="${escapeHTML(tx.id)}" ${ui.txBulkSelected.has(tx.id) ? 'checked' : ''} aria-label="Select entry" />`
+      : '';
+
+  return `
+    <div class="tx-row" data-edit-tx="${escapeHTML(tx.id)}" role="button" tabindex="0">
+      <div class="tx-left">
+        ${bulkCheckbox}
+        <span class="tx-tag ${escapeHTML(tx.type)}">${escapeHTML(label)}</span>
+        <div class="tx-details">
+          <div class="tx-title">${escapeHTML(title)}</div>
+          <div class="tx-meta">
+            <span>${escapeHTML(walletDesc)}</span>
+            <span>&middot;</span>
+            <span>${escapeHTML(tx.date)}</span>
+            ${splitSummary}
+            ${receiptHTML}
+            ${reviewHTML}
+            ${tagsHTML}
+          </div>
+        </div>
+      </div>
+      <div class="tx-right-group">
+        <button type="button" class="tx-dup-btn" data-dup-tx="${escapeHTML(tx.id)}" title="Duplicate to today" aria-label="Duplicate to today">⧉</button>
+        <div>
+          <div class="tx-amount money-val ${amtClass}">${escapeHTML(nativeDisplay)}</div>
+          ${convertedHint}
+        </div>
+      </div>
+    </div>
+  `;
+}

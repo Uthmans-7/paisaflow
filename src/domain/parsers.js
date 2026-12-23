@@ -1,0 +1,455 @@
+// @ts-check
+/**
+ * Pure parsers & smart auto-categorization:
+ * - User Keyword Rules + History Learning + Built-in Keyword Hints
+ * - Quick-Log natural-language parser ("chai 250 cash #work", "+freelance 25k bank")
+ * - RFC-4180 CSV parser + date normalizer
+ * - Pakistani Bank & Mobile Wallet SMS parser (JazzCash, EasyPaisa, SadaPay, NayaPay, Meezan, HBL, UBL, etc.)
+ */
+
+import { KEYWORD_HINTS } from '../config/constants.js';
+import { todayISO, uid } from './dates.js';
+import { getCategories } from './ledger.js';
+import { parseTags } from './money.js';
+
+/**
+ * Predict category and wallet from a note using Rules > Past History > Built-in Keyword Hints.
+ * @param {any} state
+ * @param {string} noteStr
+ * @param {'expense' | 'income'} [type='expense']
+ * @returns {{ category: string, walletId: string | null, tags: string[], source: 'rule' | 'history' | 'smart' } | null}
+ */
+export function learnFromNote(state, noteStr, type = 'expense') {
+  const clean = String(noteStr || '')
+    .trim()
+    .toLowerCase();
+  if (clean.length < 2) return null;
+
+  const avail = getCategories(state, type);
+  const matchedRule = (state.rules || []).find(
+    (r) =>
+      r.type === type &&
+      r.keyword &&
+      clean.includes(r.keyword.toLowerCase()) &&
+      avail.includes(r.category)
+  );
+  if (matchedRule) {
+    return { category: matchedRule.category, walletId: null, tags: [], source: 'rule' };
+  }
+
+  const candidates = (state.transactions || []).filter(
+    (t) => t.type === type && t.note && t.note.trim().length >= 2 && !(t.splits && t.splits.length)
+  );
+  /** @type {Record<string, { category: string, walletId: string, tags: string[], score: number, latest: string }>} */
+  const scores = {};
+  candidates.forEach((t) => {
+    const tn = t.note.trim().toLowerCase();
+    let score = 0;
+    if (tn === clean) score = 10;
+    else if (tn.startsWith(clean) || clean.startsWith(tn)) score = 6;
+    else if (tn.includes(clean) || clean.includes(tn)) score = 3;
+    if (score > 0) {
+      const key = `${t.category}|||${t.walletId}`;
+      if (!scores[key]) {
+        scores[key] = {
+          category: t.category,
+          walletId: t.walletId,
+          tags: t.tags || [],
+          score: 0,
+          latest: '',
+        };
+      }
+      scores[key].score += score;
+      if ((t.date || '') >= scores[key].latest) {
+        scores[key].latest = t.date || '';
+        scores[key].tags = t.tags || [];
+      }
+    }
+  });
+
+  const bestHist = Object.values(scores).sort(
+    (a, b) => b.score - a.score || b.latest.localeCompare(a.latest)
+  )[0];
+  if (bestHist && avail.includes(bestHist.category)) {
+    return {
+      category: bestHist.category,
+      walletId: bestHist.walletId,
+      tags: bestHist.tags,
+      source: 'history',
+    };
+  }
+
+  const hints = KEYWORD_HINTS[type] || [];
+  for (const h of hints) {
+    if (h.re.test(clean) && avail.includes(h.cat)) {
+      return { category: h.cat, walletId: null, tags: [], source: 'smart' };
+    }
+  }
+  return null;
+}
+
+/**
+ * Autocomplete frequent notes matching a typed query.
+ * @param {any} state
+ * @param {string} query
+ * @param {'expense' | 'income'} type
+ * @returns {Array<{ note: string, category: string, walletId: string, tags: string[], count: number, latest: string }>}
+ */
+export function getNoteSuggestions(state, query, type) {
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
+  /** @type {Record<string, { note: string, category: string, walletId: string, tags: string[], count: number, latest: string }>} */
+  const map = {};
+  (state.transactions || []).forEach((t) => {
+    if (t.type !== type || !t.note || !t.note.trim() || (t.splits && t.splits.length)) return;
+    const note = t.note.trim();
+    const key = note.toLowerCase();
+    if (q && !key.includes(q)) return;
+    if (!map[key]) {
+      map[key] = {
+        note,
+        category: t.category,
+        walletId: t.walletId,
+        tags: t.tags || [],
+        count: 0,
+        latest: '',
+      };
+    }
+    map[key].count += 1;
+    if ((t.date || '') >= map[key].latest) {
+      map[key].latest = t.date || '';
+      map[key].category = t.category;
+      map[key].walletId = t.walletId;
+      map[key].tags = t.tags || [];
+    }
+  });
+  return Object.values(map)
+    .sort((a, b) => b.count - a.count || b.latest.localeCompare(a.latest))
+    .slice(0, 5);
+}
+
+/**
+ * Parse natural-language Quick-Log text (e.g. "chai 250 cash #work" or "+freelance 25k bank").
+ * @param {any} state
+ * @param {string} raw
+ * @returns {{ type: 'expense' | 'income', amount: number, walletId: string | undefined, category: string, note: string, tags: string[], matchedSource: string | null } | null}
+ */
+export function parseQuickLog(state, raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+
+  /** @type {'expense' | 'income'} */
+  let type = 'expense';
+  let work = text;
+  if (/^\+/.test(work)) {
+    type = 'income';
+    work = work.slice(1).trim();
+  } else if (/^-/.test(work)) {
+    work = work.slice(1).trim();
+  }
+
+  /** @type {string[]} */
+  const tags = [];
+  work = work
+    .replace(/(^|\s)#([a-zA-Z0-9_-]+)/g, (_, pre, tag) => {
+      tags.push(tag.toLowerCase());
+      return pre;
+    })
+    .trim();
+
+  const amtRegex = /(?:^|\s)(\d[\d,]*(?:\.\d+)?)(k)?(?=\s|$)/i;
+  const m = work.match(amtRegex);
+  if (!m) return null;
+  const baseNum = parseFloat(m[1].replace(/,/g, ''));
+  if (!baseNum || baseNum <= 0) return null;
+  const amount = m[2] ? baseNum * 1000 : baseNum;
+  work = (work.slice(0, m.index) + ' ' + work.slice((m.index || 0) + m[0].length))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let walletId = state.wallets[0]?.id;
+  const words = work.split(' ').filter(Boolean);
+  /** @type {string[]} */
+  const keptWords = [];
+  let matchedWallet = false;
+  words.forEach((w) => {
+    const wl = w.toLowerCase();
+    if (!matchedWallet && wl.length >= 3) {
+      const hit = state.wallets.find(
+        (acc) =>
+          acc.name.toLowerCase().includes(wl) ||
+          acc.type.toLowerCase().includes(wl) ||
+          (wl === 'sadapay' && acc.name.toLowerCase().includes('sadapay')) ||
+          (wl === 'easypaisa' && acc.name.toLowerCase().includes('easypaisa'))
+      );
+      if (hit && words.length > 1) {
+        walletId = hit.id;
+        matchedWallet = true;
+        return;
+      }
+    }
+    keptWords.push(w);
+  });
+
+  const noteRaw = keptWords.join(' ').trim();
+  const note = noteRaw
+    ? noteRaw.charAt(0).toUpperCase() + noteRaw.slice(1)
+    : type === 'income'
+      ? 'Quick Income'
+      : 'Quick Expense';
+
+  const learned = learnFromNote(state, note, type);
+  const cats = getCategories(state, type);
+  const category =
+    learned?.category ||
+    cats[cats.length - 1] ||
+    (type === 'income' ? 'Other Income' : 'Other Expense');
+  if (!matchedWallet && learned?.walletId && state.wallets.some((w) => w.id === learned.walletId)) {
+    walletId = learned.walletId;
+  }
+
+  return {
+    type,
+    amount,
+    walletId,
+    category,
+    note,
+    tags: parseTags(tags),
+    matchedSource: learned?.source || null,
+  };
+}
+
+/**
+ * Parse RFC-4180 CSV text into a 2D array of trimmed strings.
+ * @param {string} text
+ * @returns {string[][]}
+ */
+export function parseCSV(text) {
+  /** @type {string[][]} */
+  const rows = [];
+  /** @type {string[]} */
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  const str = String(text || '').replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (str[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && str[i + 1] === '\n') i += 1;
+      row.push(field.trim());
+      if (row.some((cell) => cell !== '')) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field.trim());
+    if (row.some((cell) => cell !== '')) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * Normalize YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY, or natural dates into ISO YYYY-MM-DD.
+ * @param {string} raw
+ * @returns {string}
+ */
+export function normalizeCSVDate(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return todayISO();
+  const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (iso) return `${iso[1]}-${String(iso[2]).padStart(2, '0')}-${String(iso[3]).padStart(2, '0')}`;
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmy) {
+    const a = Number(dmy[1]);
+    const b = Number(dmy[2]);
+    const y = dmy[3];
+    const dayNum = a > 12 ? a : b > 12 ? b : a;
+    const monNum = a > 12 ? b : b > 12 ? a : b;
+    return `${y}-${String(monNum).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+  }
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+  }
+  return todayISO();
+}
+
+/**
+ * Parse a single Pakistani bank or mobile wallet SMS alert.
+ * @param {any} state
+ * @param {string} rawMsg
+ * @param {string} [fallbackWalletId]
+ * @returns {any | null}
+ */
+export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
+  const text = String(rawMsg || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length < 8) return null;
+
+  const amtMatch =
+    text.match(/(?:PKR|Rs\.?|USD|\$|EUR|€|GBP|£|AED|INR|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i) ||
+    text.match(/([0-9][0-9,]*(?:\.\d{1,2})?)\s*(?:PKR|Rs\.?|rupees)/i);
+  if (!amtMatch) return null;
+  const amount = parseFloat(amtMatch[1].replace(/,/g, ''));
+  if (!amount || amount <= 0) return null;
+
+  const creditRe =
+    /\b(received|credited|deposited|credit of|cashback|refund|salary|incoming|added to your|transferred to your|cr\b)/i;
+  const debitRe =
+    /\b(debited|spent|paid|sent|transferred|withdrawn|withdrawal|purchase|deducted|charged|bill payment|debit of|payment of|dr\b)/i;
+  /** @type {'expense' | 'income'} */
+  let type = 'expense';
+  if (
+    creditRe.test(text) &&
+    !/\b(sent|paid|debited|spent|withdrawn|deducted|charged)\b/i.test(text)
+  ) {
+    type = 'income';
+  } else if (creditRe.test(text) && !debitRe.test(text)) {
+    type = 'income';
+  }
+
+  let date = todayISO();
+  const dm1 = text.match(/\b(\d{4}[-/]\d{1,2}[-/]\d{1,2})\b/);
+  const dm2 = text.match(/\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b/);
+  const dm3 = text.match(
+    /\b(\d{1,2}[\s-](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s-,]*\d{2,4})\b/i
+  );
+  const dm4 = text.match(
+    /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/i
+  );
+  const rawDate = dm1?.[1] || dm3?.[1] || dm4?.[1] || dm2?.[1];
+  if (rawDate) {
+    const fixed2yr = rawDate.replace(/([-/\s])(\d{2})$/, '$120$2');
+    date = normalizeCSVDate(fixed2yr);
+  }
+
+  let walletId = fallbackWalletId || state.wallets[0]?.id;
+  const lower = text.toLowerCase();
+  const brandHints = [
+    'sadapay',
+    'nayapay',
+    'easypaisa',
+    'jazzcash',
+    'meezan',
+    'hbl',
+    'ubl',
+    'alfalah',
+    'mcb',
+    'faysal',
+    'askari',
+    'scb',
+    'bank',
+    'cash',
+    'atm',
+    'card',
+  ];
+  for (const hint of brandHints) {
+    if (lower.includes(hint)) {
+      const hit = state.wallets.find(
+        (w) =>
+          w.name.toLowerCase().includes(hint) ||
+          (hint === 'bank' && w.type === 'Bank') ||
+          ((hint === 'jazzcash' ||
+            hint === 'easypaisa' ||
+            hint === 'sadapay' ||
+            hint === 'nayapay') &&
+            w.type === 'Mobile Wallet') ||
+          (hint === 'atm' && w.type === 'Bank')
+      );
+      if (hit) {
+        walletId = hit.id;
+        break;
+      }
+    }
+  }
+
+  let note = '';
+  const merchantMatch = text.match(
+    /\b(?:at|to|from|for|merchant[:\s])\s+([A-Za-z0-9&'.\- ]{2,46}?)(?=\s+(?:on\b|via\b|using\b|with\b|avl\b|bal\b|balance\b|tid\b|ref\b|trx\b|your\b|a\/c\b|account\b|\(\d)|[.,;\n]|$)/i
+  );
+  if (merchantMatch && merchantMatch[1]) {
+    note = merchantMatch[1].trim().replace(/^(?:your|the|a|an)\s+/i, '');
+  }
+  if (!note || note.length < 2) {
+    if (/atm|withdraw/i.test(text)) note = 'ATM Withdrawal';
+    else if (/bill/i.test(text)) note = 'Utility Bill Payment';
+    else if (/ibft|raast/i.test(text)) {
+      note = type === 'income' ? 'Raast / IBFT Received' : 'Raast / IBFT Transfer';
+    } else note = text.slice(0, 48).trim();
+  }
+  note = note.charAt(0).toUpperCase() + note.slice(1);
+
+  const learned = learnFromNote(state, `${note} ${text}`, type);
+  const cats = getCategories(state, type);
+  const category =
+    learned?.category ||
+    cats[cats.length - 1] ||
+    (type === 'income' ? 'Other Income' : 'Other Expense');
+
+  const isDup = (state.transactions || []).some(
+    (t) => t.date === date && t.type === type && Math.abs(Number(t.amount) - amount) < 0.01
+  );
+
+  return {
+    id: uid(),
+    selected: !isDup,
+    isDup,
+    type,
+    amount,
+    date,
+    walletId,
+    category,
+    note,
+    tags: ['sms'],
+    sourceRule: learned?.source || null,
+  };
+}
+
+/**
+ * Parse a multi-alert pasted block of bank/wallet SMS messages.
+ * @param {any} state
+ * @param {string} rawText
+ * @param {string} [fallbackWalletId]
+ * @returns {any[]}
+ */
+export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return [];
+  let chunks = trimmed
+    .split(/\n\s*\n+/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  if (chunks.length === 1 && trimmed.includes('\n')) {
+    const lines = trimmed
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const amtLines = lines.filter((l) =>
+      /(?:PKR|Rs\.?|USD|AED|EUR|GBP|INR|\d[\d,]*\s*(?:PKR|Rs))/i.test(l)
+    );
+    if (amtLines.length >= 2) chunks = lines;
+  }
+  return chunks.map((c) => parseSingleBankSMS(state, c, fallbackWalletId)).filter(Boolean);
+}
