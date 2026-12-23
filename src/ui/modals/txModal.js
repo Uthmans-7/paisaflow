@@ -269,6 +269,8 @@ export function openTxModal(existingTx = null) {
     document.getElementById('tx-khata-toggle')
   );
   if (khataToggle) khataToggle.checked = false;
+  // Not part of the form reset, so the last entry's split would come back
+  document.getElementById('tx-splits-rows')?.replaceChildren();
 
   populateWalletSelect(
     /** @type {HTMLSelectElement} */ (document.getElementById('tx-wallet')),
