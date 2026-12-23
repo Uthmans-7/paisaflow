@@ -133,6 +133,9 @@ export function openReportModal() {
 
 export function renderBackupAndSecurityUI() {
   const { state, ui } = store;
+  document
+    .getElementById('recovery-banner')
+    ?.classList.toggle('hidden', store.getRecoveryCopies().length === 0);
   const dot = document.getElementById('backup-dot');
   const banner = document.getElementById('backup-nudge-banner');
   const nudgeText = document.getElementById('backup-nudge-text');
@@ -316,6 +319,18 @@ export function bindSecurityReportEvents() {
     renderBackupAndSecurityUI();
     showToast('JSON backup downloaded & backup timer reset.');
   };
+
+  document.getElementById('recovery-download-btn')?.addEventListener('click', () => {
+    store.getRecoveryCopies().forEach((raw, i) => {
+      downloadFile(`paisaflow-original-${todayISO()}-${i + 1}.json`, raw, 'application/json');
+    });
+  });
+  document.getElementById('recovery-remove-btn')?.addEventListener('click', () => {
+    if (!confirm('Remove the kept copy? Anything that could not be read is then gone for good.')) {
+      return;
+    }
+    store.clearRecoveryCopies();
+  });
 
   document.getElementById('backup-nudge-now-btn')?.addEventListener('click', triggerJsonBackup);
   document.getElementById('backup-nudge-dismiss-btn')?.addEventListener('click', () => {

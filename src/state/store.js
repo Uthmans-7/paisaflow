@@ -75,6 +75,16 @@ export const store = {
     this.notify();
   },
 
+  /** Original text of saved data that could not be fully read. */
+  getRecoveryCopies() {
+    return repo.getRecoveryCopies();
+  },
+
+  clearRecoveryCopies() {
+    repo.clearRecoveryCopies();
+    this.commit(false);
+  },
+
   /**
    * Subscribe to store updates.
    * @param {() => void} fn

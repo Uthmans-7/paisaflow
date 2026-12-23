@@ -45,6 +45,48 @@ beforeEach(() => {
   globalThis.localStorage = new MemoryStorage();
 });
 
+describe('Repository — damaged data', () => {
+  it('keeps every readable entry when one is damaged, plus the original', () => {
+    const state = buildEmptyState();
+    state.transactions = [tx('a'), null, tx('b')];
+    const raw = JSON.stringify(state);
+    localStorage.setItem(KEY, raw);
+
+    const repo = new LocalStorageRepository(KEY);
+    const loaded = repo.load();
+    assert.equal(loaded.isDemo, false);
+    assert.deepEqual(
+      loaded.transactions.map((t) => t.id),
+      ['a', 'b']
+    );
+    assert.deepEqual(repo.getRecoveryCopies(), [raw]);
+  });
+
+  it('sets unreadable data aside instead of replacing it with the demo', () => {
+    localStorage.setItem(KEY, '{"wallets":[{"id":"w_ca');
+    const repo = new LocalStorageRepository(KEY);
+    const loaded = repo.load();
+    assert.equal(loaded.isDemo, false);
+    assert.equal(loaded.transactions.length, 0);
+
+    repo.save(loaded);
+    assert.deepEqual(repo.getRecoveryCopies(), ['{"wallets":[{"id":"w_ca']);
+    repo.clearRecoveryCopies();
+    assert.deepEqual(repo.getRecoveryCopies(), []);
+  });
+
+  it('refuses to save over unreadable data when no copy could be kept', () => {
+    localStorage.setItem(KEY, 'broken');
+    localStorage.full = true;
+    const repo = new LocalStorageRepository(KEY);
+    const loaded = repo.load();
+    localStorage.full = false;
+    repo.save(loaded);
+    assert.equal(localStorage.getItem(KEY), 'broken');
+    assert.deepEqual(repo.getRecoveryCopies(), ['broken']);
+  });
+});
+
 describe('Repository — several open tabs', () => {
   it('picks up what another tab saved, and only once', () => {
     localStorage.setItem(KEY, JSON.stringify(buildEmptyState()));

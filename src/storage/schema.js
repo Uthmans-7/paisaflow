@@ -633,6 +633,30 @@ export function buildSampleState() {
   };
 }
 
+const LIST_KEYS = [
+  'wallets',
+  'transactions',
+  'presets',
+  'bills',
+  'ious',
+  'goals',
+  'assets',
+  'debts',
+  'rules',
+];
+
+/** @param {any} row */
+const isRow = (row) => !!row && typeof row === 'object' && !Array.isArray(row);
+
+/**
+ * Whether any saved list holds an entry that is not a record (e.g. null).
+ * @param {any} raw
+ * @returns {boolean}
+ */
+export function hasDamagedRows(raw) {
+  return LIST_KEYS.some((k) => Array.isArray(raw?.[k]) && !raw[k].every(isRow));
+}
+
 /**
  * Normalize and upgrade any legacy or restored state to the current schemaVersion.
  * @param {any} raw
@@ -651,15 +675,13 @@ export function migrateState(raw) {
       income: [...DEFAULT_CATEGORIES.income],
     };
   }
-  if (!Array.isArray(s.wallets)) s.wallets = [];
-  if (!Array.isArray(s.transactions)) s.transactions = [];
-  if (!Array.isArray(s.presets)) s.presets = [];
-  if (!Array.isArray(s.bills)) s.bills = [];
-  if (!Array.isArray(s.ious)) s.ious = [];
-  if (!Array.isArray(s.goals)) s.goals = [];
-  if (!Array.isArray(s.assets)) s.assets = [];
-  if (!Array.isArray(s.debts)) s.debts = [];
-  if (!Array.isArray(s.rules)) s.rules = [];
+  // One damaged entry must not make the rest unreadable
+  LIST_KEYS.forEach((k) => {
+    s[k] = Array.isArray(s[k]) ? s[k].filter(isRow) : [];
+    s[k].forEach((row) => {
+      if (!row.id) row.id = uid();
+    });
+  });
   if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
   if (!s.fxRates || typeof s.fxRates !== 'object') s.fxRates = { ...DEFAULT_FX_RATES };
   else s.fxRates = { ...DEFAULT_FX_RATES, ...s.fxRates, PKR: 1 };

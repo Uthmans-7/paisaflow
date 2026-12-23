@@ -59,6 +59,17 @@
       </div>
     </header>
 
+    <!-- Shown only when saved data could not be fully read -->
+    <div id="recovery-banner" class="backup-nudge hidden" role="alert">
+      <div class="demo-banner-text">
+        <strong>Some saved data could not be read.</strong> The original is kept safe on this device. Download it before removing it, so nothing is lost.
+      </div>
+      <div class="demo-banner-actions">
+        <button id="recovery-download-btn" class="btn-primary btn-sm" type="button">Download Original</button>
+        <button id="recovery-remove-btn" class="btn-ghost btn-sm" type="button">Remove Copy</button>
+      </div>
+    </div>
+
     <!-- Backup Safety Nudge Banner -->
     <div id="backup-nudge-banner" class="backup-nudge hidden" role="status">
       <div id="backup-nudge-text" class="demo-banner-text"></div>
