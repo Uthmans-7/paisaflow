@@ -1631,3 +1631,173 @@
   border: 1px solid var(--border);
   color: var(--text-muted);
 }
+
+/* Phase 2: Mobile-Native Components (Quick-Log rows, Quick-Amount chips, Collapsible Filters, Chart Hints, Swipe Rows, iOS Guide) */
+.ios-install-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-sm);
+}
+
+.quicklog-main-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+.quicklog-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mobile-inline-label {
+  display: none;
+}
+
+.ledger-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ledger-search-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ledger-filter-toggle {
+  display: none;
+  flex-shrink: 0;
+}
+
+.filter-bar-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.quick-amt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -6px;
+}
+
+.quick-amt-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.quick-amt-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--primary);
+}
+
+.quick-amt-clear {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.chart-scroll-shell {
+  position: relative;
+}
+
+.chart-scroll-hint {
+  display: none;
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  pointer-events: none;
+  box-shadow: var(--shadow-sm);
+  transition: opacity 200ms ease;
+}
+
+.chart-scroll-shell.scrolled .chart-scroll-hint {
+  opacity: 0;
+}
+
+/* Swipeable Transaction Row Shell */
+.tx-swipe-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.tx-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  z-index: 1;
+}
+
+.tx-swipe-btn {
+  border: 0;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 68px;
+}
+
+.tx-swipe-dup {
+  background: var(--transfer);
+}
+
+.tx-swipe-del {
+  background: var(--out);
+}
+
+.tx-swipe-wrap > .tx-row {
+  position: relative;
+  z-index: 2;
+  background: var(--surface);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.tx-swipe-wrap.swiping > .tx-row {
+  transition: none;
+}
+
+@keyframes pfSheetUp {
+  from {
+    transform: translateY(24px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

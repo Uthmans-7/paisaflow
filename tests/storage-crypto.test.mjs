@@ -106,7 +106,7 @@ describe('App Integrity: DOM IDs & Offline Service Worker Assets', () => {
     assert.deepEqual(missing, []);
   });
 
-  it('verifies every file in sw.js CORE_ASSETS exists on disk', () => {
+  it('verifies every file in sw.js CORE_ASSETS exists on disk and caches every src/ module', () => {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const listBlock = sw.match(/CORE_ASSETS\s*=\s*\[([\s\S]*?)\]/)?.[1] || '';
     const assets = [...listBlock.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
@@ -116,5 +116,44 @@ describe('App Integrity: DOM IDs & Offline Service Worker Assets', () => {
       return !fs.existsSync(path.join(ROOT, rel.replace(/^\.\//, '')));
     });
     assert.deepEqual(missing, []);
+
+    const assetSet = new Set(assets);
+    const uncachedModules = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.js')) {
+          const rel = './' + path.relative(ROOT, full).replace(/\\/g, '/');
+          if (!assetSet.has(rel)) uncachedModules.push(rel);
+        }
+      }
+    };
+    walk(path.join(ROOT, 'src'));
+    assert.deepEqual(uncachedModules, []);
+  });
+
+  it('verifies all number inputs in index.html set inputmode for mobile keyboards', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const bad = [];
+    for (const m of html.matchAll(/<input\b[^>]*\btype="number"[^>]*>/g)) {
+      if (!/\binputmode="(decimal|numeric)"/.test(m[0])) bad.push(m[0]);
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  it('detects iOS Safari (non-standalone) accurately for install guidance', async () => {
+    const { isIosSafariNotInstalled } = await import('../src/ui/mobile.js');
+    const iosSafari =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+    const iosChrome =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/119.0.0.0 Mobile/15E148 Safari/604.1';
+    const androidChrome =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
+    assert.equal(isIosSafariNotInstalled(iosSafari, false), true);
+    assert.equal(isIosSafariNotInstalled(iosSafari, true), false);
+    assert.equal(isIosSafariNotInstalled(iosChrome, false), false);
+    assert.equal(isIosSafariNotInstalled(androidChrome, false), false);
   });
 });

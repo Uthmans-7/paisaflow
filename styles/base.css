@@ -13,12 +13,14 @@ html, body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: contain;
 }
 
 /* Buttons & Inputs */
 button, input, select {
   font-family: inherit;
   font-size: 13.5px;
+  touch-action: manipulation;
 }
 
 .btn-primary, .btn-secondary, .btn-ghost, .btn-danger, .icon-btn {
@@ -31,6 +33,7 @@ button, input, select {
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .btn-primary {

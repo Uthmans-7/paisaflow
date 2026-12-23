@@ -401,6 +401,21 @@ export function bindTxModalEvents({ openCategoryModal }) {
     updateSplitStatus();
     syncTransferFxField(false);
   });
+
+  document.getElementById('tx-quick-amounts')?.addEventListener('click', (e) => {
+    const chip = /** @type {HTMLElement} */ (e.target).closest('[data-quick-amt]');
+    if (!chip) return;
+    const delta = parseFloat(chip.getAttribute('data-quick-amt') || '0');
+    const amtEl = /** @type {HTMLInputElement | null} */ (document.getElementById('tx-amount'));
+    if (!amtEl) return;
+    if (delta === 0) {
+      amtEl.value = '';
+    } else {
+      const cur = parseFloat(amtEl.value) || 0;
+      amtEl.value = String(Math.round((cur + delta) * 100) / 100);
+    }
+    amtEl.dispatchEvent(new Event('input'));
+  });
   document.getElementById('tx-splits-rows')?.addEventListener('input', updateSplitStatus);
   document.getElementById('tx-add-split-btn')?.addEventListener('click', () => {
     const cur = [];

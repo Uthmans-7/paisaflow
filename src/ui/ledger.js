@@ -97,6 +97,13 @@ export function renderTransactionsTab(periodTxs = store.getPeriodTxs()) {
   const catF = catSel.value;
   const tagF = tagSel ? tagSel.value : 'all';
 
+  const activeFilterCount = [typeF, walletF, catF, tagF].filter((v) => v !== 'all').length;
+  const filterCountBadge = document.getElementById('ledger-filter-count');
+  if (filterCountBadge) {
+    filterCountBadge.textContent = String(activeFilterCount);
+    filterCountBadge.classList.toggle('hidden', activeFilterCount === 0);
+  }
+
   const sourceList = ui.txReviewOnly ? state.transactions.filter((t) => t.needsReview) : periodTxs;
   const filtered = sourceList.filter((tx) => {
     if (typeF !== 'all' && tx.type !== typeF) return false;
@@ -175,6 +182,15 @@ export function renderTransactionsTab(periodTxs = store.getPeriodTxs()) {
  * Bind Ledger tab filter, review, and bulk-edit events.
  */
 export function bindLedgerEvents() {
+  document.getElementById('ledger-filter-toggle-btn')?.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement} */ (e.currentTarget);
+    const drawer = document.getElementById('ledger-filters-drawer');
+    if (!drawer) return;
+    const isOpen = drawer.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(isOpen));
+    btn.classList.toggle('active-toggle', isOpen);
+  });
+
   [
     'tx-search',
     'tx-filter-type',

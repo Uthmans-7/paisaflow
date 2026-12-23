@@ -68,6 +68,16 @@
       </div>
     </div>
 
+    <!-- iOS Add-to-Home-Screen Guide Banner (iPhone Safari only) -->
+    <div id="ios-install-banner" class="ios-install-banner hidden" role="status">
+      <div class="demo-banner-text">
+        <strong>Install PaisaFlow on iPhone:</strong> Tap <strong>Share</strong> &#8593; then <strong>Add to Home Screen</strong> for full-screen offline mode.
+      </div>
+      <div class="demo-banner-actions">
+        <button id="ios-install-dismiss-btn" class="btn-ghost btn-sm" type="button">Got it</button>
+      </div>
+    </div>
+
     <!-- Demo Banner (shown only while sample data is active) -->
     <div id="demo-banner" class="demo-banner hidden" role="status">
       <div class="demo-banner-text">
@@ -94,10 +104,14 @@
         <!-- Smart 2-Second Quick-Log & 1-Tap Presets -->
         <section class="quicklog-card" aria-label="Quick log">
           <form id="quicklog-form" class="quicklog-row">
-            <input id="quicklog-input" class="input quicklog-input" type="text" placeholder="Quick log: &quot;chai 250 cash&quot;, &quot;fuel 1500 #trip&quot;, or &quot;+freelance 25k bank&quot;" autocomplete="off" />
-            <button id="voice-quicklog-btn" class="icon-btn" type="button" title="Voice quick-log (speak e.g. 'chai 250 cash')" aria-label="Voice quick log">🎤</button>
-            <button id="quick-sms-btn" class="btn-secondary" type="button" title="Paste Bank / JazzCash / EasyPaisa / SadaPay SMS alerts">Paste SMS</button>
-            <button class="btn-primary" type="submit">Log</button>
+            <div class="quicklog-main-row">
+              <input id="quicklog-input" class="input quicklog-input" type="text" placeholder="Quick log: &quot;chai 250 cash&quot;, &quot;fuel 1500 #trip&quot;, or &quot;+freelance 25k bank&quot;" autocomplete="off" />
+              <button class="btn-primary quicklog-submit-btn" type="submit">Log</button>
+            </div>
+            <div class="quicklog-tools-row">
+              <button id="voice-quicklog-btn" class="icon-btn quicklog-voice-btn" type="button" title="Voice quick-log (speak e.g. 'chai 250 cash')" aria-label="Voice quick log">🎤 <span class="mobile-inline-label">Voice</span></button>
+              <button id="quick-sms-btn" class="btn-secondary" type="button" title="Paste Bank / JazzCash / EasyPaisa / SadaPay SMS alerts">Paste SMS</button>
+            </div>
           </form>
           <div id="quicklog-preview" class="quicklog-preview hidden"></div>
           <div class="presets-row">
@@ -179,7 +193,10 @@
               <span class="legend-item"><i class="dot dot-save"></i>Saved</span>
             </div>
           </div>
-          <div id="flow-diagram-container" class="flow-diagram-wrap"></div>
+          <div class="chart-scroll-shell">
+            <div id="flow-diagram-container" class="flow-diagram-wrap"></div>
+            <span class="chart-scroll-hint" aria-hidden="true">Swipe chart &rarr;</span>
+          </div>
         </section>
 
         <!-- 6-Month Cashflow Trend -->
@@ -191,7 +208,10 @@
             </div>
             <div id="trend-readout" class="trend-readout money-val"></div>
           </div>
-          <div id="trend-chart-container" class="flow-diagram-wrap"></div>
+          <div class="chart-scroll-shell">
+            <div id="trend-chart-container" class="flow-diagram-wrap"></div>
+            <span class="chart-scroll-hint" aria-hidden="true">Swipe chart &rarr;</span>
+          </div>
         </section>
 
         <!-- Spending Calendar Heatmap + 30-Day Cashflow Forecast -->
@@ -305,8 +325,13 @@
               <button id="open-csv-modal-btn" class="btn-secondary btn-sm" type="button">Import CSV</button>
             </div>
           </div>
-          <div class="filter-bar filter-bar-5">
+          <div class="ledger-search-row">
             <input id="tx-search" class="input" type="search" placeholder="Search notes, #tags, categories, or wallets..." />
+            <button id="ledger-filter-toggle-btn" class="btn-secondary btn-sm ledger-filter-toggle" type="button" aria-expanded="false" aria-controls="ledger-filters-drawer">
+              Filters <span id="ledger-filter-count" class="badge hidden">0</span>
+            </button>
+          </div>
+          <div id="ledger-filters-drawer" class="filter-bar filter-bar-4 filter-drawer">
             <select id="tx-filter-type" class="select">
               <option value="all">All Types</option>
               <option value="expense">Expenses (-)</option>
@@ -351,12 +376,12 @@
           <article class="kpi-card">
             <span class="kpi-label">Investments &amp; Assets</span>
             <strong id="bs-assets" class="kpi-value money-val text-in">Rs. 0</strong>
-            <span id="bs-assets-sub" class="kpi-meta">Gold, stocks, BC</span>
+            <span class="kpi-meta" id="bs-assets-sub">Gold, stocks, BC</span>
           </article>
           <article class="kpi-card">
             <span class="kpi-label">Debts &amp; EMIs</span>
             <strong id="bs-debts" class="kpi-value money-val text-out">Rs. 0</strong>
-            <span id="bs-debts-sub" class="kpi-meta">Cards &amp; loans</span>
+            <span class="kpi-meta" id="bs-debts-sub">Cards &amp; loans</span>
           </article>
           <article class="kpi-card">
             <span class="kpi-label">True Net Worth</span>
@@ -378,7 +403,10 @@
               <button id="open-payoff-modal-btn" class="btn-secondary btn-sm" type="button">Debt Payoff Plan</button>
             </div>
           </div>
-          <div id="networth-chart-container" class="flow-diagram-wrap"></div>
+          <div class="chart-scroll-shell">
+            <div id="networth-chart-container" class="flow-diagram-wrap"></div>
+            <span class="chart-scroll-hint" aria-hidden="true">Swipe chart &rarr;</span>
+          </div>
         </section>
 
         <div class="section-actions">
@@ -512,12 +540,19 @@
         <div class="form-row">
           <label class="field">
             <span>Amount</span>
-            <input id="tx-amount" class="input input-lg" type="number" step="0.01" min="0.01" placeholder="0" required />
+            <input id="tx-amount" class="input input-lg" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0" required />
           </label>
           <label class="field">
             <span>Date</span>
             <input id="tx-date" class="input" type="date" required />
           </label>
+        </div>
+        <div id="tx-quick-amounts" class="quick-amt-chips" aria-label="Quick amount increments">
+          <button type="button" class="quick-amt-chip" data-quick-amt="100">+100</button>
+          <button type="button" class="quick-amt-chip" data-quick-amt="500">+500</button>
+          <button type="button" class="quick-amt-chip" data-quick-amt="1000">+1k</button>
+          <button type="button" class="quick-amt-chip" data-quick-amt="5000">+5k</button>
+          <button type="button" class="quick-amt-chip quick-amt-clear" data-quick-amt="0">Clear</button>
         </div>
 
         <div class="form-row">
@@ -543,7 +578,7 @@
             <span id="tx-to-amount-label">Received Amount</span>
             <span id="tx-fx-hint" class="auto-hint"></span>
           </span>
-          <input id="tx-to-amount" class="input" type="number" step="0.01" min="0.01" placeholder="Exact amount landed in destination wallet" />
+          <input id="tx-to-amount" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Exact amount landed in destination wallet" />
         </div>
 
         <div id="tx-split-toggle-row" class="split-toggle-row">
@@ -581,7 +616,7 @@
                 <span>Friend's Share</span>
                 <button id="tx-khata-half-btn" class="inline-link-btn" type="button">50% Split</button>
               </span>
-              <input id="tx-khata-share" class="input" type="number" step="0.01" min="0.01" placeholder="Amount they owe" />
+              <input id="tx-khata-share" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount they owe" />
             </label>
           </div>
         </div>
@@ -664,7 +699,7 @@
         </div>
         <label class="field">
           <span>Starting Balance (in wallet's currency)</span>
-          <input id="wallet-opening" class="input" type="number" step="0.01" value="0" required />
+          <input id="wallet-opening" class="input" type="number" inputmode="decimal" step="0.01" value="0" required />
         </label>
         <div class="modal-footer">
           <button id="wallet-delete-btn" class="btn-danger hidden" type="button">Delete</button>
@@ -690,7 +725,7 @@
         </label>
         <label class="field">
           <span>Monthly Limit</span>
-          <input id="budget-limit" class="input input-lg" type="number" step="1" min="1" placeholder="15000" required />
+          <input id="budget-limit" class="input input-lg" type="number" inputmode="decimal" step="1" min="1" placeholder="15000" required />
         </label>
         <label class="checkbox-label">
           <input id="budget-rollover" type="checkbox" />
@@ -739,11 +774,11 @@
         <div class="form-row">
           <label class="field">
             <span>Amount (per cycle)</span>
-            <input id="bill-amount" class="input" type="number" step="0.01" min="1" required />
+            <input id="bill-amount" class="input" type="number" inputmode="decimal" step="0.01" min="1" required />
           </label>
           <label class="field">
             <span>Due Day of Month (1–31)</span>
-            <input id="bill-day" class="input" type="number" min="1" max="31" value="5" required />
+            <input id="bill-day" class="input" type="number" inputmode="numeric" min="1" max="31" value="5" required />
           </label>
         </div>
         <div class="form-row">
@@ -802,7 +837,7 @@
         <form id="payday-form" class="form-stack">
           <label class="field">
             <span>Salary / Payday Month Start Day (1–28)</span>
-            <input id="payday-start-input" class="input" type="number" min="1" max="28" value="1" required />
+            <input id="payday-start-input" class="input" type="number" inputmode="numeric" min="1" max="28" value="1" required />
             <span class="item-sub">e.g. Set <strong>25</strong> so your monthly budget runs 25th → 24th instead of 1st → 31st.</span>
           </label>
           <div class="modal-footer">
@@ -825,14 +860,14 @@
       <form id="fx-form" class="form-stack">
         <p class="panel-desc">Set how many <strong>PKR</strong> equal 1 unit of each currency. PaisaFlow uses these offline rates to roll up multi-currency wallets (e.g., Payoneer USD, Wise EUR) into your primary currency.</p>
         <div class="form-row">
-          <label class="field"><span>1 USD = ? PKR</span><input id="fx-USD" class="input" type="number" step="0.01" min="0.01" required /></label>
-          <label class="field"><span>1 EUR = ? PKR</span><input id="fx-EUR" class="input" type="number" step="0.01" min="0.01" required /></label>
+          <label class="field"><span>1 USD = ? PKR</span><input id="fx-USD" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required /></label>
+          <label class="field"><span>1 EUR = ? PKR</span><input id="fx-EUR" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required /></label>
         </div>
         <div class="form-row">
-          <label class="field"><span>1 GBP = ? PKR</span><input id="fx-GBP" class="input" type="number" step="0.01" min="0.01" required /></label>
-          <label class="field"><span>1 AED = ? PKR</span><input id="fx-AED" class="input" type="number" step="0.01" min="0.01" required /></label>
+          <label class="field"><span>1 GBP = ? PKR</span><input id="fx-GBP" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required /></label>
+          <label class="field"><span>1 AED = ? PKR</span><input id="fx-AED" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required /></label>
         </div>
-        <label class="field"><span>1 INR = ? PKR</span><input id="fx-INR" class="input" type="number" step="0.01" min="0.01" required /></label>
+        <label class="field"><span>1 INR = ? PKR</span><input id="fx-INR" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required /></label>
         <div class="modal-footer">
           <div class="spacer"></div>
           <button class="btn-secondary close-modal" data-close="fx-modal" type="button">Cancel</button>
@@ -869,7 +904,7 @@
           </label>
           <label class="field">
             <span>Current Value (in primary currency)</span>
-            <input id="asset-value" class="input" type="number" step="1" min="0" required />
+            <input id="asset-value" class="input" type="number" inputmode="decimal" step="1" min="0" required />
           </label>
         </div>
         <label class="checkbox-label">
@@ -902,16 +937,16 @@
         <div class="form-row">
           <label class="field">
             <span>Remaining Balance</span>
-            <input id="debt-balance" class="input" type="number" step="1" min="1" required />
+            <input id="debt-balance" class="input" type="number" inputmode="decimal" step="1" min="1" required />
           </label>
           <label class="field">
             <span>Annual Interest (APR %, 0 if Islamic/0%)</span>
-            <input id="debt-apr" class="input" type="number" step="0.1" min="0" max="100" value="0" required />
+            <input id="debt-apr" class="input" type="number" inputmode="decimal" step="0.1" min="0" max="100" value="0" required />
           </label>
         </div>
         <label class="field">
           <span>Monthly Payment / Minimum Due</span>
-          <input id="debt-min" class="input" type="number" step="1" min="1" required />
+          <input id="debt-min" class="input" type="number" inputmode="decimal" step="1" min="1" required />
         </label>
         <div class="modal-footer">
           <button id="debt-delete-btn" class="btn-danger hidden" type="button">Delete</button>
@@ -933,7 +968,7 @@
       <div class="form-stack">
         <label class="field">
           <span>Extra Monthly Payment Toward Debt (above minimums)</span>
-          <input id="payoff-extra-input" class="input" type="number" step="500" min="0" value="5000" />
+          <input id="payoff-extra-input" class="input" type="number" inputmode="decimal" step="500" min="0" value="5000" />
         </label>
         <div id="payoff-results" class="form-stack"></div>
         <div class="modal-footer">
@@ -955,7 +990,7 @@
         <p class="panel-desc">Automatically sums your Liquid Wallets + Zakat-Eligible Assets + Money Owed to You, minus Debts &amp; Payable IOUs.</p>
         <label class="field">
           <span>Nisab Threshold (editable — e.g. 52.5 Tola Silver value)</span>
-          <input id="zakat-nisab-input" class="input" type="number" step="1000" min="0" value="180000" />
+          <input id="zakat-nisab-input" class="input" type="number" inputmode="decimal" step="1000" min="0" value="180000" />
         </label>
         <div id="zakat-results" class="form-stack"></div>
         <div class="modal-footer">
@@ -985,7 +1020,7 @@
           </label>
           <label class="field">
             <span>Amount</span>
-            <input id="iou-amount" class="input" type="number" step="0.01" min="1" required />
+            <input id="iou-amount" class="input" type="number" inputmode="decimal" step="0.01" min="1" required />
           </label>
         </div>
         <div class="form-row">
@@ -1029,7 +1064,7 @@
           </label>
           <label class="field">
             <span>Amount</span>
-            <input id="preset-amount" class="input" type="number" step="0.01" min="0.01" required placeholder="250" />
+            <input id="preset-amount" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="250" />
           </label>
         </div>
         <div class="form-row">
@@ -1093,7 +1128,7 @@
         <div class="form-row">
           <label class="field">
             <span>Amount Paid / Returned</span>
-            <input id="iou-pay-amount" class="input input-lg" type="number" step="0.01" min="0.01" required />
+            <input id="iou-pay-amount" class="input input-lg" type="number" inputmode="decimal" step="0.01" min="0.01" required />
           </label>
           <label class="field">
             <span>Date</span>
@@ -1133,11 +1168,11 @@
         <div class="form-row">
           <label class="field">
             <span>Target Amount</span>
-            <input id="goal-target" class="input" type="number" step="1" min="1" required placeholder="150000" />
+            <input id="goal-target" class="input" type="number" inputmode="decimal" step="1" min="1" required placeholder="150000" />
           </label>
           <label class="field">
             <span>Saved So Far</span>
-            <input id="goal-saved" class="input" type="number" step="1" min="0" value="0" required />
+            <input id="goal-saved" class="input" type="number" inputmode="decimal" step="1" min="0" value="0" required />
           </label>
         </div>
         <label class="field">
@@ -1166,7 +1201,7 @@
         <p id="goal-contrib-desc" class="panel-desc"></p>
         <label class="field">
           <span>Contribution Amount</span>
-          <input id="goal-contrib-amount" class="input input-lg" type="number" step="0.01" min="0.01" required />
+          <input id="goal-contrib-amount" class="input input-lg" type="number" inputmode="decimal" step="0.01" min="0.01" required />
         </label>
         <label class="field">
           <span>Move From Wallet (optional transfer to Savings)</span>

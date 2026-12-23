@@ -12,6 +12,7 @@ import { bindBudgetsEvents, renderBudgetsAndBillsTab } from './ui/budgets.js';
 import { closeModal, duplicateTransaction, showToast } from './ui/dom.js';
 import { bindKhataEvents, renderIousTab } from './ui/khata.js';
 import { bindLedgerEvents, renderTransactionsTab } from './ui/ledger.js';
+import { bindMobileExperience, syncThemeColorMeta } from './ui/mobile.js';
 import { bindImportModalEvents, openCategoryModal } from './ui/modals/importModals.js';
 import {
   bindSecurityReportEvents,
@@ -26,7 +27,9 @@ import { bindWealthEvents, renderWalletsTab } from './ui/wealth.js';
 
 function renderAll() {
   const { state } = store;
-  document.documentElement.setAttribute('data-theme', state.theme || 'light');
+  const activeTheme = state.theme || 'light';
+  document.documentElement.setAttribute('data-theme', activeTheme);
+  syncThemeColorMeta(activeTheme);
   document.documentElement.classList.toggle('privacy-blur', !!state.privacyBlur);
   document
     .getElementById('privacy-toggle-btn')
@@ -277,6 +280,7 @@ bindKhataEvents();
 bindTxModalEvents({ openCategoryModal });
 bindImportModalEvents();
 bindSecurityReportEvents();
+bindMobileExperience();
 registerServiceWorker();
 renderAll();
 initPinGate();

@@ -141,7 +141,23 @@ export function duplicateTransaction(txId) {
 }
 
 /**
+ * Delete a transaction by ID with an Undo toast.
+ * @param {string} txId
+ */
+export function deleteTransactionWithUndo(txId) {
+  const removed = store.state.transactions.find((t) => t.id === txId);
+  if (!removed) return;
+  store.state.transactions = store.state.transactions.filter((t) => t.id !== txId);
+  store.commit();
+  showToast(`Deleted "${removed.note || removed.category}".`, () => {
+    store.state.transactions.push(removed);
+    store.commit();
+  });
+}
+
+/**
  * Render a single transaction row (shared by Overview, Ledger, Heatmap, and Category Trend modal).
+ * Wrapped in a mobile swipe-to-action shell for touch Duplicate / Delete.
  * @param {any} tx
  * @param {boolean} [inLedger=false]
  * @returns {string}
@@ -200,28 +216,34 @@ export function renderTxRowHTML(tx, inLedger = false) {
       : '';
 
   return `
-    <div class="tx-row" data-edit-tx="${escapeHTML(tx.id)}" role="button" tabindex="0">
-      <div class="tx-left">
-        ${bulkCheckbox}
-        <span class="tx-tag ${escapeHTML(tx.type)}">${escapeHTML(label)}</span>
-        <div class="tx-details">
-          <div class="tx-title">${escapeHTML(title)}</div>
-          <div class="tx-meta">
-            <span>${escapeHTML(walletDesc)}</span>
-            <span>&middot;</span>
-            <span>${escapeHTML(tx.date)}</span>
-            ${splitSummary}
-            ${receiptHTML}
-            ${reviewHTML}
-            ${tagsHTML}
+    <div class="tx-swipe-wrap">
+      <div class="tx-swipe-actions" aria-hidden="true">
+        <button type="button" class="tx-swipe-btn tx-swipe-dup" data-swipe-dup="${escapeHTML(tx.id)}">Copy</button>
+        <button type="button" class="tx-swipe-btn tx-swipe-del" data-swipe-del="${escapeHTML(tx.id)}">Delete</button>
+      </div>
+      <div class="tx-row" data-edit-tx="${escapeHTML(tx.id)}" role="button" tabindex="0">
+        <div class="tx-left">
+          ${bulkCheckbox}
+          <span class="tx-tag ${escapeHTML(tx.type)}">${escapeHTML(label)}</span>
+          <div class="tx-details">
+            <div class="tx-title">${escapeHTML(title)}</div>
+            <div class="tx-meta">
+              <span>${escapeHTML(walletDesc)}</span>
+              <span>&middot;</span>
+              <span>${escapeHTML(tx.date)}</span>
+              ${splitSummary}
+              ${receiptHTML}
+              ${reviewHTML}
+              ${tagsHTML}
+            </div>
           </div>
         </div>
-      </div>
-      <div class="tx-right-group">
-        <button type="button" class="tx-dup-btn" data-dup-tx="${escapeHTML(tx.id)}" title="Duplicate to today" aria-label="Duplicate to today">⧉</button>
-        <div>
-          <div class="tx-amount money-val ${amtClass}">${escapeHTML(nativeDisplay)}</div>
-          ${convertedHint}
+        <div class="tx-right-group">
+          <button type="button" class="tx-dup-btn" data-dup-tx="${escapeHTML(tx.id)}" title="Duplicate to today" aria-label="Duplicate to today">⧉</button>
+          <div>
+            <div class="tx-amount money-val ${amtClass}">${escapeHTML(nativeDisplay)}</div>
+            ${convertedHint}
+          </div>
         </div>
       </div>
     </div>
