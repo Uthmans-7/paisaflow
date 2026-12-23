@@ -30,6 +30,11 @@ A clean, zero-dependency, **installable offline PWA** designed to answer one que
 - **Spending Calendar Heatmap & 30-Day Cashflow Forecast:** Visual monthly calendar highlighting green no-spend days and heavy spend spikes with tap-to-inspect daily details, paired with a 30-day forward wallet runway chart projecting upcoming recurring bills and optional average daily spend.
 - **Local 4-Digit PIN Lock & Backup Safety Nudge:** Optional local `SHA-256` hashed 4-digit PIN lock screen (keypad + keyboard support) plus smart backup reminders tracking days and edits since your last JSON/CSV backup.
 - **CSV Statement Importer & Full Backup:** Import Bank / SadaPay / EasyPaisa CSV statements with auto-column mapping, duplicate skipping, and auto-categorization—plus JSON backup/restore and CSV export.
+- **Native Mobile Polish (Sticky Bottom Nav + Quick `+` FAB):** Thumb-friendly bottom navigation bar, floating quick-add button, and collapsible tools tray on mobile screens.
+- **Top Places Leaderboard, Category 6-Month Trends & Smart Anomaly Alerts:** Ranked merchant/description breakdown ("Top Places Your Money Goes"), tap-any-category 6-month trend curve modal, automatic `+30%` spending spike alerts, and possible double-charge detection.
+- **Custom Transfer FX Received Amount & 1-Tap Due Bills Banner:** Enter the exact received amount on cross-currency transfers (showing effective rate and bank fee/spread), plus a smart due-bills banner to log all due recurring bills in one tap with Undo.
+- **AES-256 Password-Encrypted Backups (`.paisaflow`) & Offline Receipt Photos:** Encrypt/decrypt full backups offline with Web Crypto `PBKDF2 + AES-256-GCM` for safe cloud/WhatsApp storage, and attach compressed receipt/bill photos stored offline in `IndexedDB`.
+- **Split with Friend (Auto-Khata):** Log a shared expense and automatically create your friend's `lent` Khata IOU (with 1-click 50% split) in the same step.
 - **Privacy Blur (`P` shortcut) & Dark Mode:** Blur balances in public with one tap.
 
 ## Running Locally

@@ -46,13 +46,16 @@
           <option value="INR">INR (₹)</option>
         </select>
 
-        <button id="privacy-toggle-btn" class="icon-btn" type="button" title="Blur amounts (Shortcut: P)" aria-label="Toggle privacy blur">👁</button>
-        <button id="lock-now-btn" class="icon-btn hidden" type="button" title="Lock app with PIN" aria-label="Lock app">🔒</button>
-        <button id="theme-toggle-btn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
-        <button id="open-report-btn" class="btn-secondary" type="button">Report / PDF</button>
-        <button id="install-pwa-btn" class="btn-secondary hidden" type="button">Install App</button>
-        <button id="data-menu-btn" class="btn-secondary" type="button">Backup / Security <span id="backup-dot" class="backup-dot hidden" aria-hidden="true"></span></button>
-        <button id="open-add-btn" class="btn-primary" type="button">+ Add Entry</button>
+        <button id="mobile-tools-btn" class="icon-btn mobile-only-btn" type="button" title="More tools" aria-label="Toggle more tools">⋯</button>
+        <div id="topbar-extra-tools" class="topbar-extra-tools">
+          <button id="privacy-toggle-btn" class="icon-btn" type="button" title="Blur amounts (Shortcut: P)" aria-label="Toggle privacy blur">👁</button>
+          <button id="lock-now-btn" class="icon-btn hidden" type="button" title="Lock app with PIN" aria-label="Lock app">🔒</button>
+          <button id="theme-toggle-btn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+          <button id="open-report-btn" class="btn-secondary" type="button">Report / PDF</button>
+          <button id="install-pwa-btn" class="btn-secondary hidden" type="button">Install App</button>
+          <button id="data-menu-btn" class="btn-secondary" type="button">Backup / Security <span id="backup-dot" class="backup-dot hidden" aria-hidden="true"></span></button>
+        </div>
+        <button id="open-add-btn" class="btn-primary desktop-add-btn" type="button">+ Add Entry</button>
       </div>
     </header>
 
@@ -102,6 +105,15 @@
             <button id="open-preset-modal-btn" class="preset-add-btn" type="button">+ Preset</button>
           </div>
         </section>
+
+        <!-- Smart Due Recurring Bills 1-Tap Banner -->
+        <div id="due-bills-banner" class="due-bills-banner hidden" role="status">
+          <div id="due-bills-text" class="demo-banner-text"></div>
+          <div class="demo-banner-actions">
+            <button id="log-all-due-btn" class="btn-primary btn-sm" type="button">Log All Due</button>
+            <button id="dismiss-due-btn" class="btn-ghost btn-sm" type="button">Later</button>
+          </div>
+        </div>
 
         <div class="kpi-strip">
           <article class="kpi-card">
@@ -241,6 +253,17 @@
             <div id="income-breakdown-list" class="breakdown-list"></div>
           </section>
         </div>
+
+        <!-- Top Places / Merchants Leaderboard -->
+        <section id="top-merchants-panel" class="panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Top Places Your Money Goes</h2>
+              <p class="panel-desc">Ranked by merchant / description — tap any place to filter its entries.</p>
+            </div>
+          </div>
+          <div id="top-merchants-list" class="merchants-grid"></div>
+        </section>
 
         <!-- Spending by #Tag (shown when tags exist in period) -->
         <section id="overview-tags-panel" class="panel hidden">
@@ -515,6 +538,14 @@
           </label>
         </div>
 
+        <div id="tx-to-amount-field" class="field hidden">
+          <span class="field-label-row">
+            <span id="tx-to-amount-label">Received Amount</span>
+            <span id="tx-fx-hint" class="auto-hint"></span>
+          </span>
+          <input id="tx-to-amount" class="input" type="number" step="0.01" min="0.01" placeholder="Exact amount landed in destination wallet" />
+        </div>
+
         <div id="tx-split-toggle-row" class="split-toggle-row">
           <label class="checkbox-label">
             <input id="tx-split-toggle" type="checkbox" />
@@ -528,6 +559,30 @@
           <div class="splits-footer">
             <button id="tx-add-split-btn" class="inline-link-btn" type="button">+ Add Split Row</button>
             <span id="tx-splits-status">Allocated: Rs. 0 / Rs. 0</span>
+          </div>
+        </div>
+
+        <div id="tx-khata-row" class="split-toggle-row">
+          <label class="checkbox-label">
+            <input id="tx-khata-toggle" type="checkbox" />
+            <span>Split with Friend (Auto-Khata IOU)</span>
+          </label>
+          <span class="kpi-meta">Logs what friend owes you</span>
+        </div>
+
+        <div id="tx-khata-wrap" class="splits-box hidden">
+          <div class="form-row">
+            <label class="field">
+              <span>Friend's Name</span>
+              <input id="tx-khata-person" class="input" type="text" placeholder="e.g., Hamza, Bilal" maxlength="40" />
+            </label>
+            <label class="field">
+              <span class="field-label-row">
+                <span>Friend's Share</span>
+                <button id="tx-khata-half-btn" class="inline-link-btn" type="button">50% Split</button>
+              </span>
+              <input id="tx-khata-share" class="input" type="number" step="0.01" min="0.01" placeholder="Amount they owe" />
+            </label>
           </div>
         </div>
 
@@ -545,6 +600,20 @@
           <input id="tx-tags" class="input" type="text" placeholder="Comma or space separated tags..." maxlength="100" autocomplete="off" />
           <div id="tx-tag-chips" class="suggestion-chips"></div>
         </label>
+
+        <div class="receipt-box">
+          <div class="field-label-row">
+            <span id="tx-receipt-status" class="kpi-meta">Receipt / Bill Photo (saved offline in browser)</span>
+            <label class="inline-link-btn" style="cursor:pointer;">
+              📎 Attach Photo
+              <input id="tx-receipt-input" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+          <div id="tx-receipt-preview-wrap" class="form-stack hidden">
+            <img id="tx-receipt-img" class="receipt-img" alt="Attached receipt preview" />
+            <button id="tx-receipt-remove-btn" class="btn-danger btn-sm" type="button">Remove Photo</button>
+          </div>
+        </div>
 
         <div class="modal-footer">
           <button id="tx-delete-btn" class="btn-danger hidden" type="button">Delete</button>
@@ -1309,6 +1378,32 @@
 
         <div class="divider"></div>
 
+        <!-- AES-256 Password-Encrypted Backup (.paisaflow) -->
+        <div class="security-section">
+          <div class="security-card">
+            <div>
+              <strong>Encrypted Backup (.paisaflow)</strong>
+              <div class="item-sub">AES-256-GCM encrypted offline — safe to save in Google Drive or WhatsApp</div>
+            </div>
+            <span class="status-pill ok">AES-256</span>
+          </div>
+          <div class="form-stack">
+            <label class="field">
+              <span>Backup Passphrase</span>
+              <input id="enc-passphrase-input" class="input" type="password" placeholder="Enter passphrase to encrypt or decrypt..." autocomplete="off" />
+            </label>
+            <div class="data-btn-grid">
+              <button id="export-enc-btn" class="btn-secondary btn-sm" type="button">🔒 Export Encrypted</button>
+              <label class="btn-secondary btn-sm file-btn">
+                🔓 Restore Encrypted
+                <input id="import-enc-input" type="file" accept=".paisaflow,application/json" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
         <!-- Local 4-Digit PIN Lock Settings -->
         <div class="security-section">
           <div class="security-card">
@@ -1343,6 +1438,25 @@
     </div>
   </div>
 
+  <!-- MODAL: CATEGORY 6-MONTH TREND -->
+  <div id="cat-trend-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cat-trend-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="cat-trend-title">Category 6-Month Trend</h2>
+        <button class="icon-btn close-modal" data-close="cat-trend-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <div id="cat-trend-stats" class="tx-summary-bar" style="margin:0"></div>
+        <div id="cat-trend-chart" class="flow-diagram-wrap"></div>
+        <div id="cat-trend-txs" class="tx-list"></div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="cat-trend-modal" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- FULL-SCREEN PIN LOCK OVERLAY -->
   <div id="pin-lock-overlay" class="pin-overlay hidden" role="dialog" aria-modal="true" aria-label="PaisaFlow PIN Lock">
     <div class="pin-card">
@@ -1371,6 +1485,16 @@
       </div>
     </div>
   </div>
+
+  <!-- MOBILE STICKY BOTTOM NAV & FLOATING QUICK-ADD FAB -->
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile sections">
+    <button type="button" class="mobile-nav-btn active" data-mobile-tab="overview"><span class="mnav-ico">◈</span><span>Flow</span></button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="transactions"><span class="mnav-ico">☰</span><span>Ledger</span></button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="wallets"><span class="mnav-ico">❖</span><span>Wealth</span></button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="budgets"><span class="mnav-ico">◔</span><span>Subs</span></button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="ious"><span class="mnav-ico">⇄</span><span>Khata</span><span id="mobile-iou-dot" class="mobile-nav-dot hidden"></span></button>
+  </nav>
+  <button id="mobile-fab-add" class="mobile-fab" type="button" aria-label="Add Entry" title="Add Entry">+</button>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
