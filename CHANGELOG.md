@@ -4,6 +4,14 @@ All notable releases, feature waves, and architecture phases for **PaisaFlow** a
 
 ---
 
+## [QA Fixes: Weekly Bills, Privacy & PIN] — 2026-12-23
+- Bills: a weekly bill has a weekday (`dueWeekday`) and comes due every week in the due banner, Safe-to-Spend and the forecast.
+- Privacy blur hides every amount, including the ones in charts, insights, tooltips and messages.
+- PIN lock: from the 5th wrong PIN in a row the keypad locks for 30 seconds or more, and the keyboard can't reach the app behind it.
+- "Reset Everything" also deletes receipt photos.
+- A changed backup file can't run code: number fields are checked on restore, and a Content Security Policy allows only the app's own files.
+- Expanded automated tests to 89.
+
 ## [QA Fixes: Right Amounts] — 2026-12-23
 - Imports: SMS messages with no payment (OTP, declined, balance only) are skipped, and the amount, direction and currency of the rest are read correctly. CSV reads `Rs. 1,500` as 1,500 and no longer takes a date column as the amount. Quick-Log takes the price in `2 burgers 500`.
 - Currency: changing the main currency converts budgets, goals, assets, debts, khata and nisab, with Undo. Khata repayments and goal transfers are converted for foreign wallets.
