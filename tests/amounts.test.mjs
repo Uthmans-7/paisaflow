@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { buildKhataPaymentTx } from '../src/domain/khata.js';
 import { roundMoney, switchPrimaryCurrency } from '../src/domain/money.js';
 import {
   guessCSVColumns,
@@ -149,5 +150,17 @@ describe('Bug 9: changing the main currency converts the amounts', () => {
     switchPrimaryCurrency(state, 'PKR');
     before.wallets[0].currency = 'PKR';
     assert.deepEqual(state, before);
+  });
+});
+
+describe('Bug 10: khata repayments are converted to the wallet currency', () => {
+  it('adds $8.99, not $2,500, for a Rs. 2,500 repayment', () => {
+    const state = stateWith();
+    state.wallets.push({ id: 'w_usd', name: 'Payoneer', type: 'Bank', currency: 'USD' });
+    const item = { direction: 'lent', person: 'Hamza' };
+    const pay = { id: 'p', amount: 2500, date: '2026-12-23' };
+    const usd = buildKhataPaymentTx(state, item, { ...pay, walletId: 'w_usd' });
+    assert.deepEqual([usd.type, usd.amount], ['income', 8.99]);
+    assert.equal(buildKhataPaymentTx(state, item, { ...pay, walletId: 'w_cash' }).amount, 2500);
   });
 });

@@ -4,7 +4,7 @@
  */
 
 import { todayISO, uid } from '../domain/dates.js';
-import { buildKhataReminderMessage, iouRemaining } from '../domain/khata.js';
+import { buildKhataPaymentTx, buildKhataReminderMessage, iouRemaining } from '../domain/khata.js';
 import { formatMoney, roundMoney } from '../domain/money.js';
 import { store } from '../state/store.js';
 import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
@@ -190,16 +190,9 @@ export function bindKhataEvents() {
     item.settled = iouRemaining(item) <= 0.005;
 
     if (walletId && walletId !== 'none' && store.state.wallets.some((w) => w.id === walletId)) {
-      store.state.transactions.push({
-        id: uid(),
-        type: item.direction === 'lent' ? 'income' : 'expense',
-        amount: applied,
-        date,
-        walletId,
-        category: item.direction === 'lent' ? 'Other Income' : 'Other Expense',
-        note: `${item.direction === 'lent' ? 'Received from' : 'Paid to'} ${item.person}${item.note ? ' (' + item.note + ')' : ''}`,
-        tags: ['khata'],
-      });
+      store.state.transactions.push(
+        buildKhataPaymentTx(store.state, item, { id: uid(), amount: applied, date, walletId })
+      );
     }
     closeModal('iou-pay-modal');
     store.commit();
