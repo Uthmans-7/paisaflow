@@ -11,6 +11,7 @@ import {
   SCHEMA_VERSION,
 } from '../config/constants.js';
 import { shiftMonth, todayISO, uid } from '../domain/dates.js';
+import { computeWalletBalances } from '../domain/ledger.js';
 import { convertCurrency, roundMoney } from '../domain/money.js';
 
 /** @param {string} currency @param {Record<string, number>} [fxRates] */
@@ -219,7 +220,7 @@ export function buildSampleState() {
     );
   });
 
-  return {
+  const sample = {
     schemaVersion: SCHEMA_VERSION,
     isDemo: true,
     currency: 'PKR',
@@ -659,6 +660,7 @@ export function buildSampleState() {
     lastBackupAt: '',
     unsavedChanges: 0,
   };
+  return { ...sample, demoIds: rowIds(sample) };
 }
 
 const LIST_KEYS = [
@@ -672,6 +674,74 @@ const LIST_KEYS = [
   'debts',
   'rules',
 ];
+
+/** @param {any} state @returns {string[]} ids of the records in every list */
+const rowIds = (state) => LIST_KEYS.flatMap((k) => state[k].map((row) => row.id));
+
+/**
+ * Records the user added while the sample data was loaded.
+ * @param {any} state
+ * @returns {Record<string, any[]>} by list name
+ */
+function ownRows(state) {
+  const demoIds = new Set(state.demoIds);
+  return Object.fromEntries(
+    LIST_KEYS.map((k) => [k, state[k].filter((row) => !demoIds.has(row.id))])
+  );
+}
+
+/** @param {any} state @returns {number} how many records the user added to the sample data */
+export function countOwnRows(state) {
+  return Object.values(ownRows(state)).flat().length;
+}
+
+/**
+ * Remove the sample data and keep what the user added, with the sample wallets they used.
+ * @param {any} state
+ * @returns {any}
+ */
+export function removeSampleData(state) {
+  const sample = buildSampleState();
+  const empty = buildEmptyState(state.currency, state.theme);
+  const own = ownRows(state);
+  const usedIds = new Set(
+    [...own.transactions, ...own.presets, ...own.bills].flatMap((r) => [r.walletId, r.toWalletId])
+  );
+  const ownBalances = computeWalletBalances({
+    ...state,
+    transactions: own.transactions,
+    wallets: state.wallets.map((w) => ({ ...w, openingBalance: 0 })),
+  });
+  const shownBalances = computeWalletBalances(state);
+
+  const sampleWallets = state.wallets
+    .filter((w) => !own.wallets.includes(w))
+    .flatMap((w) => {
+      const original = sample.wallets.find((x) => x.id === w.id);
+      // A balance the user corrected is their real one, so keep what the wallet shows
+      const isCorrected = original?.openingBalance !== w.openingBalance;
+      if (!isCorrected && original?.name === w.name && !usedIds.has(w.id)) return [];
+      const openingBalance = isCorrected
+        ? roundMoney(shownBalances[w.id].balance - ownBalances[w.id].balance)
+        : 0;
+      return [{ ...w, openingBalance }];
+    });
+  const wallets = [...sampleWallets, ...own.wallets];
+
+  const next = {
+    ...state,
+    ...own,
+    isDemo: false,
+    wallets: wallets.length ? wallets : empty.wallets,
+    budgets: Object.fromEntries(
+      Object.entries(state.budgets).filter(([category]) => !(category in sample.budgets))
+    ),
+    lastBackupAt: '',
+    unsavedChanges: own.transactions.length,
+  };
+  delete next.demoIds;
+  return next;
+}
 
 /** Fields that must hold a number, so that a changed backup can't put text or code in them. */
 const NUMBER_KEYS = [
@@ -739,6 +809,13 @@ export function migrateState(raw) {
       cleanNumbers(row);
     });
   });
+  if (s.isDemo && !Array.isArray(s.demoIds)) {
+    // Sample data from before the ids were kept. It was all created within a moment, and the
+    // middle part of an id is the time it was made.
+    const madeAt = (row) => parseInt(String(row?.id).split('_')[1], 36);
+    const start = madeAt(s.transactions[0]);
+    s.demoIds = rowIds(s).filter((id) => /^w_/.test(id) || Math.abs(madeAt({ id }) - start) < 1000);
+  }
   if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
   if (!s.fxRates || typeof s.fxRates !== 'object') s.fxRates = { ...DEFAULT_FX_RATES };
   else s.fxRates = { ...DEFAULT_FX_RATES, ...s.fxRates, PKR: 1 };
