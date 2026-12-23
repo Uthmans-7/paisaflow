@@ -267,6 +267,27 @@ export function initPinGate() {
   }
 }
 
+/**
+ * Replace current data with a restored backup, after asking, and with an Undo.
+ * @param {any} restored
+ * @param {string} doneMsg
+ */
+function applyRestoredState(restored, doneMsg) {
+  const previous = store.state;
+  const count = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+  if (
+    !previous.isDemo &&
+    !confirm(
+      `Replace everything in PaisaFlow with this backup?\n\nNow: ${count(previous.transactions.length)}\nBackup: ${count(restored.transactions.length)}`
+    )
+  ) {
+    return;
+  }
+  closeModal('data-modal');
+  store.replaceState(restored);
+  showToast(doneMsg, () => store.replaceState(previous));
+}
+
 export function bindSecurityReportEvents() {
   document
     .getElementById('data-menu-btn')
@@ -384,9 +405,7 @@ export function bindSecurityReportEvents() {
         if (!parsed || !Array.isArray(parsed.wallets) || !Array.isArray(parsed.transactions)) {
           throw new Error('Invalid backup format');
         }
-        closeModal('data-modal');
-        store.replaceState(migrateState(parsed));
-        showToast('Backup restored successfully!');
+        applyRestoredState(migrateState(parsed), 'Backup restored successfully!');
       } catch {
         showToast('Could not read backup file.');
       }
@@ -432,9 +451,7 @@ export function bindSecurityReportEvents() {
     reader.onload = async () => {
       try {
         const restored = await decryptBlobToState(String(reader.result || ''), pass);
-        closeModal('data-modal');
-        store.replaceState(restored);
-        showToast('Encrypted backup decrypted & restored!');
+        applyRestoredState(restored, 'Encrypted backup decrypted & restored!');
       } catch {
         showToast('Wrong passphrase or invalid .paisaflow file.');
       }
