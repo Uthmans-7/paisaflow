@@ -165,6 +165,8 @@ Exported via `src/storage/crypto.js` (`encryptStateToBlob`):
 ## 4. Safe Schema Migrations
 
 `migrateState(raw)` in `src/storage/schema.js` runs on every app load and every backup restore (both JSON and encrypted `.paisaflow`):
+- Version 3 replaces the old default `zakatNisab` of 180,000 with the 2026 official figure.
+- `demoIds` lists the ids of the sample records while `isDemo` is true, so that removing them keeps the user's own.
 - Upgrades legacy v1 backups cleanly to `schemaVersion: 3`.
 - Backfills missing arrays (`presets`, `assets`, `debts`, `rules`, `goals`, `bills`, `ious`), default `fxRates` (`PKR: 1`), `paydayStartDay`, `zakatNisab`, wallet currencies, bill `cycle` + `priceHistory`, and Khata `paidAmount` + `payments`.
 - Ensures zero user data loss across app updates.

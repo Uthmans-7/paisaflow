@@ -4,6 +4,15 @@ All notable releases, feature waves, and architecture phases for **PaisaFlow** a
 
 ---
 
+## [QA Fixes: Phone Screens & Smaller Issues] — 2026-12-23
+- Phones: the `+` button sits in the bottom bar and messages show above an open form, so neither covers content. "Print / Save PDF" fits on the report, and entries no longer show coloured corner marks.
+- Entries: a new split starts empty, "Split with Friend" asks for a missing name or share, and a copied entry no longer shows a receipt it doesn't have.
+- Wealth: "Fix Actual Balance" corrects the wallet without counting as income or expense, the debt planner says when a debt is not paid off within 30 years, and the zakat nisab starts at the 2026 official figure (`schemaVersion` 3).
+- Reality Check counts rollover before saying a category is over budget.
+- Sample data: every wallet has money in it, and removing it keeps your own entries, with Undo (`demoIds`).
+- Keyboard: Enter opens the selected entry.
+- Expanded automated tests to 97.
+
 ## [QA Fixes: Weekly Bills, Privacy & PIN] — 2026-12-23
 - Bills: a weekly bill has a weekday (`dueWeekday`) and comes due every week in the due banner, Safe-to-Spend and the forecast.
 - Privacy blur hides every amount, including the ones in charts, insights, tooltips and messages.
