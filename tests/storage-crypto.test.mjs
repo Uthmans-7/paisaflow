@@ -9,7 +9,8 @@ import {
   hashPin,
   pinWaitMs,
 } from '../src/storage/crypto.js';
-import { buildEmptyState, migrateState } from '../src/storage/schema.js';
+import { computeWalletBalances } from '../src/domain/ledger.js';
+import { buildEmptyState, buildSampleState, migrateState } from '../src/storage/schema.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -200,5 +201,13 @@ describe('Zakat nisab default', () => {
   });
   it('is converted for another main currency', () => {
     assert.equal(buildEmptyState('USD').zakatNisab, 1811.26);
+  });
+});
+
+describe('Sample data', () => {
+  it('leaves money in every wallet', () => {
+    for (const { wallet, balance } of Object.values(computeWalletBalances(buildSampleState()))) {
+      assert.ok(balance > 0, `${wallet.name}: ${balance}`);
+    }
   });
 });
