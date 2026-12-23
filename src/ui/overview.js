@@ -199,9 +199,9 @@ function logAllDueBills() {
   showToast(
     `Logged ${dueList.length} due recurring ${dueList.length === 1 ? 'item' : 'items'}!`,
     () => {
-      state.transactions = state.transactions.filter((t) => !createdIds.has(t.id));
+      store.state.transactions = store.state.transactions.filter((t) => !createdIds.has(t.id));
       prevMonths.forEach(({ id, prev }) => {
-        const b = state.bills.find((x) => x.id === id);
+        const b = store.state.bills.find((x) => x.id === id);
         if (b) b.lastLoggedMonth = prev;
       });
       store.commit();

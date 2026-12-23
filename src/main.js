@@ -259,6 +259,20 @@ function bindShellEvents() {
   });
 }
 
+/**
+ * Keep every open tab or window on the same data. `storage` fires in the other open tabs;
+ * the focus events cover a tab that was frozen in the background and missed it.
+ */
+function bindCrossTabSync() {
+  const sync = () => store.syncFromStorage();
+  window.addEventListener('storage', sync);
+  window.addEventListener('focus', sync);
+  window.addEventListener('pageshow', sync);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') sync();
+  });
+}
+
 function registerServiceWorker() {
   if (
     'serviceWorker' in navigator &&
@@ -281,6 +295,7 @@ bindTxModalEvents({ openCategoryModal });
 bindImportModalEvents();
 bindSecurityReportEvents();
 bindMobileExperience();
+bindCrossTabSync();
 registerServiceWorker();
 renderAll();
 initPinGate();

@@ -66,6 +66,16 @@ export const store = {
   },
 
   /**
+   * Adopt changes saved by another tab or window, so this one never overwrites them.
+   */
+  syncFromStorage() {
+    const latest = repo.loadIfChanged();
+    if (!latest) return;
+    this.state = latest;
+    this.notify();
+  },
+
+  /**
    * Subscribe to store updates.
    * @param {() => void} fn
    */
