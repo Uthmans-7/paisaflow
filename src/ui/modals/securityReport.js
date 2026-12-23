@@ -386,11 +386,7 @@ export function bindSecurityReportEvents() {
       `"${String(t.note || '').replace(/"/g, '""')}"`,
     ]);
     const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    state.lastBackupAt = new Date().toISOString();
-    state.unsavedChanges = 0;
-    store.saveQuiet(false);
     downloadFile(`paisaflow-ledger-${todayISO()}.csv`, csv, 'text/csv');
-    renderBackupAndSecurityUI();
     showToast('CSV ledger exported.', null, { savesData: false });
   });
 
