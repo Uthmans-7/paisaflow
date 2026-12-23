@@ -8,11 +8,11 @@ All financial data in PaisaFlow is stored locally on the user's device:
 
 ---
 
-## 1. Root State Object (`schemaVersion: 2`)
+## 1. Root State Object (`schemaVersion: 3`)
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "isDemo": false,
   "currency": "PKR",
   "theme": "light",
@@ -33,7 +33,7 @@ All financial data in PaisaFlow is stored locally on the user's device:
   "rules": [],
   "fxRates": { "PKR": 1, "USD": 278, "EUR": 302, "GBP": 352, "AED": 75.7, "INR": 3.3 },
   "paydayStartDay": 1,
-  "zakatNisab": 180000,
+  "zakatNisab": 503529,
   "pinHash": "",
   "lastBackupAt": "",
   "unsavedChanges": 0
@@ -165,6 +165,6 @@ Exported via `src/storage/crypto.js` (`encryptStateToBlob`):
 ## 4. Safe Schema Migrations
 
 `migrateState(raw)` in `src/storage/schema.js` runs on every app load and every backup restore (both JSON and encrypted `.paisaflow`):
-- Upgrades legacy v1 backups cleanly to `schemaVersion: 2`.
+- Upgrades legacy v1 backups cleanly to `schemaVersion: 3`.
 - Backfills missing arrays (`presets`, `assets`, `debts`, `rules`, `goals`, `bills`, `ious`), default `fxRates` (`PKR: 1`), `paydayStartDay`, `zakatNisab`, wallet currencies, bill `cycle` + `priceHistory`, and Khata `paidAmount` + `payments`.
 - Ensures zero user data loss across app updates.

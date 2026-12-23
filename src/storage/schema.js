@@ -7,9 +7,15 @@ import {
   CURRENCIES,
   DEFAULT_CATEGORIES,
   DEFAULT_FX_RATES,
+  NISAB_PKR,
   SCHEMA_VERSION,
 } from '../config/constants.js';
 import { shiftMonth, todayISO, uid } from '../domain/dates.js';
+import { convertCurrency, roundMoney } from '../domain/money.js';
+
+/** @param {string} currency @param {Record<string, number>} [fxRates] */
+const defaultNisab = (currency, fxRates = DEFAULT_FX_RATES) =>
+  roundMoney(convertCurrency(NISAB_PKR, 'PKR', currency, fxRates));
 
 /**
  * Create a clean, empty user state ready for real data.
@@ -42,7 +48,7 @@ export function buildEmptyState(currency = 'PKR', theme = 'light') {
     rules: [],
     fxRates: { ...DEFAULT_FX_RATES },
     paydayStartDay: 1,
-    zakatNisab: 180000,
+    zakatNisab: defaultNisab(currency),
     pinHash: '',
     lastBackupAt: '',
     unsavedChanges: 0,
@@ -626,7 +632,7 @@ export function buildSampleState() {
     ],
     fxRates: { ...DEFAULT_FX_RATES },
     paydayStartDay: 1,
-    zakatNisab: 180000,
+    zakatNisab: NISAB_PKR,
     pinHash: '',
     lastBackupAt: '',
     unsavedChanges: 0,
@@ -690,6 +696,7 @@ export function hasDamagedRows(raw) {
  */
 export function migrateState(raw) {
   const s = raw && typeof raw === 'object' ? raw : buildEmptyState();
+  const savedVersion = Number(s.schemaVersion) || 0;
   s.schemaVersion = SCHEMA_VERSION;
 
   if (
@@ -717,13 +724,17 @@ export function migrateState(raw) {
   if (typeof s.paydayStartDay !== 'number' || s.paydayStartDay < 1 || s.paydayStartDay > 28) {
     s.paydayStartDay = 1;
   }
-  if (typeof s.zakatNisab !== 'number' || s.zakatNisab < 0) s.zakatNisab = 180000;
   if (typeof s.pinHash !== 'string') s.pinHash = '';
   if (typeof s.lastBackupAt !== 'string') s.lastBackupAt = '';
   if (typeof s.unsavedChanges !== 'number') s.unsavedChanges = 0;
   if (s.theme !== 'dark') s.theme = 'light';
 
   if (!CURRENCIES[s.currency]) s.currency = 'PKR';
+  // Up to version 2 everyone started with an outdated 180,000, whatever the currency
+  const hasOldNisab = savedVersion < 3 && s.zakatNisab === 180000;
+  if (typeof s.zakatNisab !== 'number' || s.zakatNisab < 0 || hasOldNisab) {
+    s.zakatNisab = defaultNisab(s.currency, s.fxRates);
+  }
   s.wallets.forEach((w) => {
     if (!w.currency || !CURRENCIES[w.currency]) w.currency = s.currency || 'PKR';
   });

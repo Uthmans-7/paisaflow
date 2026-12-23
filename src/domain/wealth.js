@@ -97,7 +97,7 @@ export function computeNetWorthSummary(state) {
  * @returns {{ liquid: number, eligibleAssets: number, lentOpen: number, borrowedOpen: number, debtsTotal: number, netZakatable: number, nisab: number, eligible: boolean, zakatDue: number }}
  */
 export function estimateZakat(state, nisabOverride) {
-  const nisab = Math.max(0, Number(nisabOverride ?? state.zakatNisab ?? 180000) || 0);
+  const nisab = Math.max(0, Number(nisabOverride ?? state.zakatNisab) || 0);
   const liquid = Object.values(computeWalletBalances(state)).reduce(
     (s, x) => s + Math.max(0, x.balancePrimary),
     0

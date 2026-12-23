@@ -438,7 +438,7 @@ export function bindWealthEvents() {
   });
   document.getElementById('open-zakat-modal-btn')?.addEventListener('click', () => {
     /** @type {HTMLInputElement} */ (document.getElementById('zakat-nisab-input')).value = String(
-      roundMoney(store.state.zakatNisab) || 180000
+      roundMoney(store.state.zakatNisab)
     );
     renderZakatEstimator();
     openModal('zakat-modal');

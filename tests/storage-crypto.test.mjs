@@ -190,3 +190,15 @@ describe('Changed backup files', () => {
     assert.ok(!JSON.stringify(s).includes('onerror'));
   });
 });
+
+describe('Zakat nisab default', () => {
+  const nisab = (raw) => migrateState({ wallets: [], ...raw }).zakatNisab;
+  it('replaces the old default once and keeps a value the user chose', () => {
+    assert.equal(nisab({ schemaVersion: 2, zakatNisab: 180000 }), 503529);
+    assert.equal(nisab({ schemaVersion: 2, zakatNisab: 175000 }), 175000);
+    assert.equal(nisab({ schemaVersion: SCHEMA_VERSION, zakatNisab: 180000 }), 180000);
+  });
+  it('is converted for another main currency', () => {
+    assert.equal(buildEmptyState('USD').zakatNisab, 1811.26);
+  });
+});

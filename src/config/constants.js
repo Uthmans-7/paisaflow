@@ -4,7 +4,10 @@
  */
 
 export const STORAGE_KEY = 'paisaflow_v1_state';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
+
+/** Pakistan's official zakat nisab in rupees, announced for Ramadan 2026. It changes each year. */
+export const NISAB_PKR = 503529;
 export const PIN_SESSION_KEY = 'paisaflow_pin_unlocked';
 export const PIN_TRIES_KEY = 'paisaflow_pin_tries';
 export const RECEIPT_DB_NAME = 'paisaflow_receipts_v1';
