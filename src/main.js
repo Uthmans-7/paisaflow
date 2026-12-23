@@ -260,6 +260,14 @@ function bindShellEvents() {
       return;
     }
 
+    // Entries, presets and chart months act as buttons, so Enter and Space must press them
+    const target = /** @type {HTMLElement} */ (e.target);
+    if ((e.key === 'Enter' || e.key === ' ') && target.matches?.('[role="button"]')) {
+      e.preventDefault();
+      target.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      return;
+    }
+
     const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '');
     const hasModal = !!document.querySelector('.modal-backdrop:not(.hidden)');
     if (e.key === 'Escape') {
