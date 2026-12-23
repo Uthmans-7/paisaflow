@@ -535,6 +535,25 @@ export function bindTxModalEvents({ openCategoryModal }) {
       category = 'Split';
     }
 
+    const isFriendSplit =
+      !id &&
+      currentTxType === 'expense' &&
+      /** @type {HTMLInputElement} */ (document.getElementById('tx-khata-toggle')).checked;
+    const personEl = /** @type {HTMLInputElement} */ (document.getElementById('tx-khata-person'));
+    const shareEl = /** @type {HTMLInputElement} */ (document.getElementById('tx-khata-share'));
+    const friendName = personEl.value.trim();
+    const friendShare = parseFloat(shareEl.value) || 0;
+    if (isFriendSplit && !friendName) {
+      showToast("Enter your friend's name, or switch off the friend split.");
+      personEl.focus();
+      return;
+    }
+    if (isFriendSplit && (friendShare <= 0 || friendShare > amount)) {
+      showToast("Enter your friend's share, up to the full amount.");
+      shareEl.focus();
+      return;
+    }
+
     let toAmount;
     if (
       currentTxType === 'transfer' &&
@@ -581,38 +600,24 @@ export function bindTxModalEvents({ openCategoryModal }) {
     };
 
     let khataCreated = null;
-    if (
-      !id &&
-      currentTxType === 'expense' &&
-      /** @type {HTMLInputElement | null} */ (document.getElementById('tx-khata-toggle'))?.checked
-    ) {
-      const friendName = /** @type {HTMLInputElement | null} */ (
-        document.getElementById('tx-khata-person')?.value || ''
-      ).trim();
-      const friendShare =
-        parseFloat(
-          /** @type {HTMLInputElement | null} */ (document.getElementById('tx-khata-share'))
-            ?.value || ''
-        ) || 0;
-      if (friendName && friendShare > 0) {
-        khataCreated = {
-          id: uid(),
-          direction: 'lent',
-          person: friendName,
-          amount: convertCurrency(
-            friendShare,
-            getWalletCurrency(store.state, walletId),
-            store.state.currency || 'PKR',
-            store.state.fxRates
-          ),
-          paidAmount: 0,
-          payments: [],
-          date,
-          note: note || `${category} split`,
-          settled: false,
-        };
-        store.state.ious.push(khataCreated);
-      }
+    if (isFriendSplit) {
+      khataCreated = {
+        id: uid(),
+        direction: 'lent',
+        person: friendName,
+        amount: convertCurrency(
+          friendShare,
+          getWalletCurrency(store.state, walletId),
+          store.state.currency || 'PKR',
+          store.state.fxRates
+        ),
+        paidAmount: 0,
+        payments: [],
+        date,
+        note: note || `${category} split`,
+        settled: false,
+      };
+      store.state.ious.push(khataCreated);
     }
 
     if (id) {
