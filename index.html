@@ -30,10 +30,11 @@
       </div>
 
       <div class="topbar-controls">
-        <div class="month-switcher" role="group" aria-label="Select month">
-          <button id="prev-month-btn" class="icon-btn" type="button" title="Previous month" aria-label="Previous month">&#8592;</button>
-          <button id="current-month-label" class="month-pill" type="button" title="Click to toggle All Time vs Monthly">Dec 2026</button>
-          <button id="next-month-btn" class="icon-btn" type="button" title="Next month" aria-label="Next month">&#8594;</button>
+        <div class="month-switcher" role="group" aria-label="Select period">
+          <button id="prev-month-btn" class="icon-btn" type="button" title="Previous cycle" aria-label="Previous cycle">&#8592;</button>
+          <button id="current-month-label" class="month-pill" type="button" title="Click to pick Custom Range or Payday Cycle">Dec 2026</button>
+          <button id="next-month-btn" class="icon-btn" type="button" title="Next cycle" aria-label="Next cycle">&#8594;</button>
+          <button id="open-period-modal-btn" class="icon-btn" type="button" title="Payday cycle & custom date ranges" aria-label="Period & Payday settings">📅</button>
         </div>
 
         <select id="currency-select" class="select-compact" aria-label="Currency">
@@ -67,7 +68,7 @@
     <!-- Demo Banner (shown only while sample data is active) -->
     <div id="demo-banner" class="demo-banner hidden" role="status">
       <div class="demo-banner-text">
-        <strong>Sample data loaded</strong> — explore how your income, expenses, wallets, and IOUs connect, then clear it when you're ready to track your own money.
+        <strong>Sample data loaded</strong> — explore how your income, expenses, wallets, assets, and IOUs connect, then clear it when you're ready to track your own money.
       </div>
       <div class="demo-banner-actions">
         <button id="clear-demo-btn" class="btn-secondary btn-sm" type="button">Start Fresh (Clear Demo)</button>
@@ -78,8 +79,8 @@
     <nav class="tab-nav" aria-label="Finance sections">
       <button class="tab-btn active" data-tab="overview" type="button">Money Flow</button>
       <button class="tab-btn" data-tab="transactions" type="button">Transactions <span id="tx-count-badge" class="badge">0</span></button>
-      <button class="tab-btn" data-tab="wallets" type="button">Wallets &amp; Goals</button>
-      <button class="tab-btn" data-tab="budgets" type="button">Budgets &amp; Bills</button>
+      <button class="tab-btn" data-tab="wallets" type="button">Wallets &amp; Wealth</button>
+      <button class="tab-btn" data-tab="budgets" type="button">Budgets &amp; Subs</button>
       <button class="tab-btn" data-tab="ious" type="button">Lent &amp; Borrowed <span id="iou-count-badge" class="badge">0</span></button>
     </nav>
 
@@ -91,6 +92,7 @@
         <section class="quicklog-card" aria-label="Quick log">
           <form id="quicklog-form" class="quicklog-row">
             <input id="quicklog-input" class="input quicklog-input" type="text" placeholder="Quick log: &quot;chai 250 cash&quot;, &quot;fuel 1500 #trip&quot;, or &quot;+freelance 25k bank&quot;" autocomplete="off" />
+            <button id="voice-quicklog-btn" class="icon-btn" type="button" title="Voice quick-log (speak e.g. 'chai 250 cash')" aria-label="Voice quick log">🎤</button>
             <button id="quick-sms-btn" class="btn-secondary" type="button" title="Paste Bank / JazzCash / EasyPaisa / SadaPay SMS alerts">Paste SMS</button>
             <button class="btn-primary" type="submit">Log</button>
           </form>
@@ -270,9 +272,11 @@
           <div class="tx-toolbar">
             <div>
               <h2 class="panel-title">Transactions Ledger</h2>
-              <p class="panel-desc">Filter by wallet, category, or #tag — or import from Bank SMS alerts &amp; CSV statements.</p>
+              <p class="panel-desc">Filter by wallet, category, or #tag — review imported alerts or bulk-edit entries.</p>
             </div>
             <div class="tx-toolbar-actions">
+              <button id="tx-review-filter-btn" class="btn-secondary btn-sm hidden" type="button">Needs Review <span id="tx-review-badge" class="badge">0</span></button>
+              <button id="tx-bulk-toggle-btn" class="btn-secondary btn-sm" type="button">Select</button>
               <button id="open-sms-modal-btn" class="btn-secondary btn-sm" type="button">Paste SMS</button>
               <button id="open-rules-modal-btn" class="btn-secondary btn-sm" type="button">Auto-Rules</button>
               <button id="open-csv-modal-btn" class="btn-secondary btn-sm" type="button">Import CSV</button>
@@ -296,33 +300,102 @@
               <option value="all">All #Tags</option>
             </select>
           </div>
+          <div id="tx-bulk-bar" class="bulk-bar hidden">
+            <span id="tx-bulk-count"><strong>0</strong> selected</span>
+            <button id="tx-bulk-select-all-btn" class="btn-ghost btn-sm" type="button">Select All Shown</button>
+            <select id="tx-bulk-cat-select" class="select select-compact"></select>
+            <button id="tx-bulk-apply-cat-btn" class="btn-secondary btn-sm" type="button">Set Category</button>
+            <input id="tx-bulk-tag-input" class="input input-compact" type="text" placeholder="#tag" maxlength="24" />
+            <button id="tx-bulk-apply-tag-btn" class="btn-secondary btn-sm" type="button">Add Tag</button>
+            <button id="tx-bulk-approve-btn" class="btn-secondary btn-sm" type="button">Approve</button>
+            <button id="tx-bulk-delete-btn" class="btn-danger btn-sm" type="button">Delete</button>
+            <button id="tx-bulk-cancel-btn" class="btn-ghost btn-sm" type="button">Done</button>
+          </div>
           <div id="tx-summary-bar" class="tx-summary-bar"></div>
           <div id="full-tx-list" class="tx-grouped-list"></div>
         </section>
       </section>
 
-      <!-- WALLETS & GOALS TAB -->
+      <!-- WALLETS & WEALTH TAB -->
       <section id="tab-wallets" class="tab-panel">
+        <!-- Net Worth Balance Sheet Summary -->
+        <div class="kpi-strip">
+          <article class="kpi-card">
+            <span class="kpi-label">Liquid Wallets</span>
+            <strong id="bs-liquid" class="kpi-value money-val">Rs. 0</strong>
+            <span class="kpi-meta">Cash, bank &amp; mobile</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Investments &amp; Assets</span>
+            <strong id="bs-assets" class="kpi-value money-val text-in">Rs. 0</strong>
+            <span id="bs-assets-sub" class="kpi-meta">Gold, stocks, BC</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Debts &amp; EMIs</span>
+            <strong id="bs-debts" class="kpi-value money-val text-out">Rs. 0</strong>
+            <span id="bs-debts-sub" class="kpi-meta">Cards &amp; loans</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">True Net Worth</span>
+            <strong id="bs-networth" class="kpi-value money-val">Rs. 0</strong>
+            <span class="kpi-meta">Wallets + Assets − Debts</span>
+          </article>
+        </div>
+
         <!-- Net Worth Over Time -->
         <section class="panel">
           <div class="panel-header">
             <div>
               <h2 class="panel-title">Net Worth Over Time (6 Months)</h2>
-              <p class="panel-desc">Total balance across all wallets at each month-end.</p>
+              <p class="panel-desc">Liquid wallet history plus your net assets &amp; liabilities.</p>
             </div>
-            <div id="networth-readout" class="trend-readout money-val"></div>
+            <div class="tx-toolbar-actions">
+              <div id="networth-readout" class="trend-readout money-val"></div>
+              <button id="open-zakat-modal-btn" class="btn-secondary btn-sm" type="button">Zakat Estimator</button>
+              <button id="open-payoff-modal-btn" class="btn-secondary btn-sm" type="button">Debt Payoff Plan</button>
+            </div>
           </div>
           <div id="networth-chart-container" class="flow-diagram-wrap"></div>
         </section>
 
         <div class="section-actions">
           <div>
-            <h2 class="section-heading">Your Wallets &amp; Accounts</h2>
-            <p class="panel-desc">Balances update automatically from your income, expenses, and transfers.</p>
+            <h2 class="section-heading">Your Wallets &amp; Multi-Currency Accounts</h2>
+            <p class="panel-desc">Each wallet can hold its own currency (PKR, USD, EUR, AED, GBP, INR) with auto FX rollup.</p>
           </div>
-          <button id="open-wallet-modal-btn" class="btn-primary" type="button">+ Add Wallet</button>
+          <div class="tx-toolbar-actions">
+            <button id="open-fx-modal-btn" class="btn-secondary" type="button">FX Rates</button>
+            <button id="open-wallet-modal-btn" class="btn-primary" type="button">+ Add Wallet</button>
+          </div>
         </div>
         <div id="wallets-grid" class="wallets-grid"></div>
+
+        <div class="divider"></div>
+
+        <!-- Assets & Debts Balance Sheet -->
+        <div class="split-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Assets &amp; Investments</h2>
+                <p class="panel-desc">Gold (tola), PSX/stocks, mutual funds, crypto, or monthly Committee (BC).</p>
+              </div>
+              <button id="open-asset-modal-btn" class="btn-secondary btn-sm" type="button">+ Add Asset</button>
+            </div>
+            <div id="assets-grid" class="budgets-list"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Liabilities, Cards &amp; EMIs</h2>
+                <p class="panel-desc">Track balances, APR, and minimum payments — compare Snowball vs. Avalanche payoff.</p>
+              </div>
+              <button id="open-debt-modal-btn" class="btn-secondary btn-sm" type="button">+ Add Debt</button>
+            </div>
+            <div id="debts-grid" class="budgets-list"></div>
+          </section>
+        </div>
 
         <div class="divider"></div>
 
@@ -337,14 +410,14 @@
         <div id="goals-grid" class="goals-grid"></div>
       </section>
 
-      <!-- BUDGETS & BILLS TAB -->
+      <!-- BUDGETS & SUBSCRIPTIONS TAB -->
       <section id="tab-budgets" class="tab-panel">
         <div class="split-grid">
           <section class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Monthly Category Budgets</h2>
-                <p class="panel-desc">Set a soft ceiling per category to catch overspending early.</p>
+                <h2 class="panel-title">Category Budgets &amp; Rollover Envelopes</h2>
+                <p class="panel-desc">Enable Rollover on any category so unused budget carries into next month.</p>
               </div>
               <button id="open-budget-modal-btn" class="btn-secondary btn-sm" type="button">+ Set Limit</button>
             </div>
@@ -354,11 +427,12 @@
           <section class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Recurring Bills &amp; Fixed Income</h2>
-                <p class="panel-desc">Log monthly obligations in one click so nothing gets forgotten.</p>
+                <h2 class="panel-title">Subscriptions &amp; Recurring Audit</h2>
+                <p class="panel-desc">Track weekly, monthly, quarterly, or yearly renewals and spot silent price hikes.</p>
               </div>
               <button id="open-bill-modal-btn" class="btn-secondary btn-sm" type="button">+ Add Recurring</button>
             </div>
+            <div id="subs-audit-bar" class="tx-summary-bar"></div>
             <div id="bills-list" class="bills-list"></div>
           </section>
         </div>
@@ -494,7 +568,7 @@
         <input type="hidden" id="wallet-id" />
         <label class="field">
           <span>Wallet Name</span>
-          <input id="wallet-name" class="input" type="text" placeholder="e.g., Meezan Bank, SadaPay, Cash Pocket" required maxlength="40" />
+          <input id="wallet-name" class="input" type="text" placeholder="e.g., Meezan Bank, Payoneer USD, SadaPay" required maxlength="40" />
         </label>
         <div class="form-row">
           <label class="field">
@@ -508,10 +582,21 @@
             </select>
           </label>
           <label class="field">
-            <span>Starting Balance</span>
-            <input id="wallet-opening" class="input" type="number" step="0.01" value="0" required />
+            <span>Wallet Currency</span>
+            <select id="wallet-currency" class="select">
+              <option value="PKR">PKR (Rs.)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+              <option value="AED">AED</option>
+              <option value="INR">INR (₹)</option>
+            </select>
           </label>
         </div>
+        <label class="field">
+          <span>Starting Balance (in wallet's currency)</span>
+          <input id="wallet-opening" class="input" type="number" step="0.01" value="0" required />
+        </label>
         <div class="modal-footer">
           <button id="wallet-delete-btn" class="btn-danger hidden" type="button">Delete</button>
           <div class="spacer"></div>
@@ -538,6 +623,10 @@
           <span>Monthly Limit</span>
           <input id="budget-limit" class="input input-lg" type="number" step="1" min="1" placeholder="15000" required />
         </label>
+        <label class="checkbox-label">
+          <input id="budget-rollover" type="checkbox" />
+          <span>Enable Envelope Rollover (carry unspent limit from previous month)</span>
+        </label>
         <div class="modal-footer">
           <div class="spacer"></div>
           <button class="btn-secondary close-modal" data-close="budget-modal" type="button">Cancel</button>
@@ -547,51 +636,264 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD RECURRING BILL/INCOME -->
+  <!-- MODAL: ADD / EDIT RECURRING BILL OR SUBSCRIPTION -->
   <div id="bill-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bill-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="bill-modal-title">Add Recurring Item</h2>
+        <h2 id="bill-modal-title">Add Recurring / Subscription</h2>
         <button class="icon-btn close-modal" data-close="bill-modal" type="button" aria-label="Close">&times;</button>
       </div>
       <form id="bill-form" class="form-stack">
+        <input type="hidden" id="bill-id" />
         <label class="field">
           <span>Title</span>
-          <input id="bill-title" class="input" type="text" placeholder="e.g., Fiber Internet, House Rent, Monthly Salary" required maxlength="50" />
+          <input id="bill-title" class="input" type="text" placeholder="e.g., Fiber Internet, ChatGPT Plus, House Rent" required maxlength="50" />
         </label>
         <div class="form-row">
           <label class="field">
             <span>Type</span>
             <select id="bill-type" class="select">
-              <option value="expense">Expense (Bill)</option>
+              <option value="expense">Expense / Subscription</option>
               <option value="income">Income (Salary/Retainer)</option>
             </select>
           </label>
           <label class="field">
-            <span>Amount</span>
-            <input id="bill-amount" class="input" type="number" step="0.01" min="1" required />
+            <span>Billing Cycle</span>
+            <select id="bill-cycle" class="select">
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+              <option value="quarterly">Quarterly (3 mo)</option>
+              <option value="yearly">Yearly (Annual)</option>
+            </select>
           </label>
         </div>
         <div class="form-row">
           <label class="field">
-            <span>Due Day of Month</span>
+            <span>Amount (per cycle)</span>
+            <input id="bill-amount" class="input" type="number" step="0.01" min="1" required />
+          </label>
+          <label class="field">
+            <span>Due Day of Month (1–31)</span>
             <input id="bill-day" class="input" type="number" min="1" max="31" value="5" required />
           </label>
+        </div>
+        <div class="form-row">
           <label class="field">
             <span>Default Wallet</span>
             <select id="bill-wallet" class="select" required></select>
           </label>
+          <label class="field">
+            <span>Category</span>
+            <select id="bill-category" class="select" required></select>
+          </label>
         </div>
-        <label class="field">
-          <span>Category</span>
-          <select id="bill-category" class="select" required></select>
-        </label>
+        <p class="item-sub">Editing an existing subscription's amount automatically logs its price-change history.</p>
         <div class="modal-footer">
           <div class="spacer"></div>
           <button class="btn-secondary close-modal" data-close="bill-modal" type="button">Cancel</button>
           <button class="btn-primary" type="submit">Save Recurring</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM PAYDAY CYCLE & DATE RANGE PICKER -->
+  <div id="period-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="period-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="period-modal-title">Payday Cycle &amp; Custom Range</h2>
+        <button class="icon-btn close-modal" data-close="period-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <div class="field">
+          <span>Quick Date Presets</span>
+          <div class="presets-chips">
+            <button type="button" class="btn-secondary btn-sm" data-range-preset="month">Monthly Cycle</button>
+            <button type="button" class="btn-secondary btn-sm" data-range-preset="30d">Last 30 Days</button>
+            <button type="button" class="btn-secondary btn-sm" data-range-preset="90d">Last 90 Days</button>
+            <button type="button" class="btn-secondary btn-sm" data-range-preset="ytd">Year to Date</button>
+            <button type="button" class="btn-secondary btn-sm" data-range-preset="all">All Time</button>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <form id="custom-range-form" class="form-stack">
+          <div class="form-row">
+            <label class="field">
+              <span>Custom Start Date</span>
+              <input id="range-start-input" class="input" type="date" required />
+            </label>
+            <label class="field">
+              <span>Custom End Date</span>
+              <input id="range-end-input" class="input" type="date" required />
+            </label>
+          </div>
+          <button class="btn-secondary btn-sm" type="submit">Apply Custom Date Range</button>
+        </form>
+        <div class="divider"></div>
+        <form id="payday-form" class="form-stack">
+          <label class="field">
+            <span>Salary / Payday Month Start Day (1–28)</span>
+            <input id="payday-start-input" class="input" type="number" min="1" max="28" value="1" required />
+            <span class="item-sub">e.g. Set <strong>25</strong> so your monthly budget runs 25th → 24th instead of 1st → 31st.</span>
+          </label>
+          <div class="modal-footer">
+            <div class="spacer"></div>
+            <button class="btn-secondary close-modal" data-close="period-modal" type="button">Close</button>
+            <button class="btn-primary" type="submit">Save Payday Day</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MULTI-CURRENCY FX RATES -->
+  <div id="fx-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fx-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="fx-modal-title">Multi-Currency Exchange Rates</h2>
+        <button class="icon-btn close-modal" data-close="fx-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="fx-form" class="form-stack">
+        <p class="panel-desc">Set how many <strong>PKR</strong> equal 1 unit of each currency. PaisaFlow uses these offline rates to roll up multi-currency wallets (e.g., Payoneer USD, Wise EUR) into your primary currency.</p>
+        <div class="form-row">
+          <label class="field"><span>1 USD = ? PKR</span><input id="fx-USD" class="input" type="number" step="0.01" min="0.01" required /></label>
+          <label class="field"><span>1 EUR = ? PKR</span><input id="fx-EUR" class="input" type="number" step="0.01" min="0.01" required /></label>
+        </div>
+        <div class="form-row">
+          <label class="field"><span>1 GBP = ? PKR</span><input id="fx-GBP" class="input" type="number" step="0.01" min="0.01" required /></label>
+          <label class="field"><span>1 AED = ? PKR</span><input id="fx-AED" class="input" type="number" step="0.01" min="0.01" required /></label>
+        </div>
+        <label class="field"><span>1 INR = ? PKR</span><input id="fx-INR" class="input" type="number" step="0.01" min="0.01" required /></label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="fx-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save FX Rates</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT ASSET -->
+  <div id="asset-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="asset-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="asset-modal-title">Add Asset / Investment</h2>
+        <button class="icon-btn close-modal" data-close="asset-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="asset-form" class="form-stack">
+        <input type="hidden" id="asset-id" />
+        <label class="field">
+          <span>Asset Name</span>
+          <input id="asset-name" class="input" type="text" placeholder="e.g., Gold (2 Tola), Meezan Mutual Fund, Office Committee (BC)" required maxlength="50" />
+        </label>
+        <div class="form-row">
+          <label class="field">
+            <span>Asset Type</span>
+            <select id="asset-kind" class="select">
+              <option value="Gold">Gold / Silver</option>
+              <option value="Stocks / ETF">Stocks / PSX / ETF</option>
+              <option value="Mutual Fund">Mutual Fund / Saving Cert</option>
+              <option value="Committee (BC)">Committee (BC / ROSCA)</option>
+              <option value="Crypto">Crypto</option>
+              <option value="Property / Vehicle">Property / Vehicle / Gear</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Current Value (in primary currency)</span>
+            <input id="asset-value" class="input" type="number" step="1" min="0" required />
+          </label>
+        </div>
+        <label class="checkbox-label">
+          <input id="asset-zakat" type="checkbox" checked />
+          <span>Include in annual 2.5% Zakat calculation</span>
+        </label>
+        <div class="modal-footer">
+          <button id="asset-delete-btn" class="btn-danger hidden" type="button">Delete</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="asset-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Asset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT DEBT / LIABILITY -->
+  <div id="debt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="debt-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="debt-modal-title">Add Debt / EMI / Card Balance</h2>
+        <button class="icon-btn close-modal" data-close="debt-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="debt-form" class="form-stack">
+        <input type="hidden" id="debt-id" />
+        <label class="field">
+          <span>Debt / Installment Name</span>
+          <input id="debt-name" class="input" type="text" placeholder="e.g., Laptop 0% EMI, Credit Card, Bike Loan" required maxlength="50" />
+        </label>
+        <div class="form-row">
+          <label class="field">
+            <span>Remaining Balance</span>
+            <input id="debt-balance" class="input" type="number" step="1" min="1" required />
+          </label>
+          <label class="field">
+            <span>Annual Interest (APR %, 0 if Islamic/0%)</span>
+            <input id="debt-apr" class="input" type="number" step="0.1" min="0" max="100" value="0" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>Monthly Payment / Minimum Due</span>
+          <input id="debt-min" class="input" type="number" step="1" min="1" required />
+        </label>
+        <div class="modal-footer">
+          <button id="debt-delete-btn" class="btn-danger hidden" type="button">Delete</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="debt-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Debt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DEBT PAYOFF PLANNER (SNOWBALL VS AVALANCHE) -->
+  <div id="payoff-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="payoff-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="payoff-modal-title">Debt Payoff Planner — Snowball vs. Avalanche</h2>
+        <button class="icon-btn close-modal" data-close="payoff-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <label class="field">
+          <span>Extra Monthly Payment Toward Debt (above minimums)</span>
+          <input id="payoff-extra-input" class="input" type="number" step="500" min="0" value="5000" />
+        </label>
+        <div id="payoff-results" class="form-stack"></div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="payoff-modal" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ANNUAL 2.5% ZAKAT ESTIMATOR -->
+  <div id="zakat-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="zakat-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="zakat-modal-title">Annual 2.5% Zakat Estimator</h2>
+        <button class="icon-btn close-modal" data-close="zakat-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <p class="panel-desc">Automatically sums your Liquid Wallets + Zakat-Eligible Assets + Money Owed to You, minus Debts &amp; Payable IOUs.</p>
+        <label class="field">
+          <span>Nisab Threshold (editable — e.g. 52.5 Tola Silver value)</span>
+          <input id="zakat-nisab-input" class="input" type="number" step="1000" min="0" value="180000" />
+        </label>
+        <div id="zakat-results" class="form-stack"></div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="zakat-modal" type="button">Close</button>
+        </div>
+      </div>
     </div>
   </div>
 

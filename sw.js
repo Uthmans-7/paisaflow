@@ -1,5 +1,5 @@
 /* PaisaFlow Service Worker — Offline-First App Shell Cache */
-const CACHE_NAME = 'paisaflow-shell-v5';
+const CACHE_NAME = 'paisaflow-shell-v6';
 const CORE_ASSETS = [
   './',
   './index.html',

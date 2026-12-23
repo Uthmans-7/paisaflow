@@ -174,10 +174,11 @@
         { id: uid(), label: 'Groceries Run', type: 'expense', amount: 2500, walletId: wMobile, category: 'Groceries', tags: [] },
       ],
       wallets: [
-        { id: wBank, name: 'Main Bank Account', type: 'Bank', openingBalance: 42000 },
-        { id: wMobile, name: 'SadaPay / EasyPaisa', type: 'Mobile Wallet', openingBalance: 8500 },
-        { id: wCash, name: 'Cash Pocket', type: 'Cash', openingBalance: 4500 },
-        { id: wSavings, name: 'Emergency Savings', type: 'Savings', openingBalance: 65000 },
+        { id: wBank, name: 'Main Bank Account', type: 'Bank', currency: 'PKR', openingBalance: 42000 },
+        { id: wMobile, name: 'SadaPay / EasyPaisa', type: 'Mobile Wallet', currency: 'PKR', openingBalance: 8500 },
+        { id: wCash, name: 'Cash Pocket', type: 'Cash', currency: 'PKR', openingBalance: 4500 },
+        { id: wSavings, name: 'Emergency Savings', type: 'Savings', currency: 'PKR', openingBalance: 65000 },
+        { id: 'w_usd', name: 'Payoneer USD', type: 'Bank', currency: 'USD', openingBalance: 240 },
       ],
       transactions: [
         ...historicalTxs,
@@ -214,17 +215,18 @@
         },
       ],
       budgets: {
-        'Food & Dining': 15000,
-        'Groceries': 22000,
-        'Transport & Fuel': 12000,
-        'Shopping': 10000,
-        'Bills & Utilities': 16000,
+        'Food & Dining': { limit: 15000, rollover: false },
+        'Groceries': { limit: 22000, rollover: true },
+        'Transport & Fuel': { limit: 12000, rollover: true },
+        'Shopping': { limit: 10000, rollover: true },
+        'Bills & Utilities': { limit: 16000, rollover: false },
       },
       bills: [
-        { id: uid(), title: 'Apartment Rent', type: 'expense', amount: 38000, dueDay: 2, walletId: wBank, category: 'Rent & Housing', lastLoggedMonth: ym },
-        { id: uid(), title: 'Fiber Internet', type: 'expense', amount: 4500, dueDay: 10, walletId: wMobile, category: 'Bills & Utilities', lastLoggedMonth: '' },
-        { id: uid(), title: 'Gym Membership', type: 'expense', amount: 5000, dueDay: 15, walletId: wCash, category: 'Health & Medical', lastLoggedMonth: '' },
-        { id: uid(), title: 'Monthly Salary', type: 'income', amount: 145000, dueDay: 1, walletId: wBank, category: 'Salary', lastLoggedMonth: ym },
+        { id: uid(), title: 'Apartment Rent', type: 'expense', cycle: 'monthly', amount: 38000, dueDay: 2, walletId: wBank, category: 'Rent & Housing', lastLoggedMonth: ym, priceHistory: [{ date: shiftMonth(ym, -3) + '-01', amount: 38000 }] },
+        { id: uid(), title: 'Fiber Internet', type: 'expense', cycle: 'monthly', amount: 4500, dueDay: 10, walletId: wMobile, category: 'Bills & Utilities', lastLoggedMonth: '', priceHistory: [{ date: shiftMonth(ym, -4) + '-10', amount: 4000 }, { date: ym + '-01', amount: 4500 }] },
+        { id: uid(), title: 'Gym Membership', type: 'expense', cycle: 'monthly', amount: 5000, dueDay: 15, walletId: wCash, category: 'Health & Medical', lastLoggedMonth: '', priceHistory: [{ date: ym + '-01', amount: 5000 }] },
+        { id: uid(), title: 'Cloud Backup & Domain', type: 'expense', cycle: 'yearly', amount: 14400, dueDay: 20, walletId: wMobile, category: 'Subscriptions', lastLoggedMonth: '', priceHistory: [{ date: ym + '-01', amount: 14400 }] },
+        { id: uid(), title: 'Monthly Salary', type: 'income', cycle: 'monthly', amount: 145000, dueDay: 1, walletId: wBank, category: 'Salary', lastLoggedMonth: ym, priceHistory: [{ date: ym + '-01', amount: 145000 }] },
       ],
       ious: [
         {
@@ -246,11 +248,23 @@
         { id: uid(), name: 'New Laptop', target: 180000, saved: 52000, deadline: `${now.getFullYear() + 1}-04-15` },
         { id: uid(), name: 'Northern Areas Trip', target: 45000, saved: 18000, deadline: `${now.getFullYear() + 1}-03-01` },
       ],
+      assets: [
+        { id: uid(), name: 'Gold Savings (1.5 Tola)', kind: 'Gold', value: 420000, zakatEligible: true },
+        { id: uid(), name: 'Meezan Mutual Fund', kind: 'Mutual Fund', value: 125000, zakatEligible: true },
+        { id: uid(), name: 'Office Committee (BC)', kind: 'Committee (BC)', value: 60000, zakatEligible: true },
+      ],
+      debts: [
+        { id: uid(), name: 'Laptop 0% Bank EMI', balance: 48000, apr: 0, minPayment: 8000 },
+        { id: uid(), name: 'Credit Card Balance', balance: 22000, apr: 36, minPayment: 3000 },
+      ],
       rules: [
         { id: uid(), keyword: 'foodpanda', type: 'expense', category: 'Food & Dining' },
         { id: uid(), keyword: 'indrive', type: 'expense', category: 'Transport & Fuel' },
         { id: uid(), keyword: 'upwork', type: 'income', category: 'Freelance' },
       ],
+      fxRates: { PKR: 1, USD: 278, EUR: 302, GBP: 352, AED: 75.7, INR: 3.3 },
+      paydayStartDay: 1,
+      zakatNisab: 180000,
       pinHash: '',
       lastBackupAt: '',
       unsavedChanges: 0,
@@ -269,20 +283,27 @@
       },
       presets: [],
       wallets: [
-        { id: 'w_cash', name: 'Cash', type: 'Cash', openingBalance: 0 },
-        { id: 'w_bank', name: 'Bank Account', type: 'Bank', openingBalance: 0 },
+        { id: 'w_cash', name: 'Cash', type: 'Cash', currency, openingBalance: 0 },
+        { id: 'w_bank', name: 'Bank Account', type: 'Bank', currency, openingBalance: 0 },
       ],
       transactions: [],
       budgets: {},
       bills: [],
       ious: [],
       goals: [],
+      assets: [],
+      debts: [],
       rules: [],
+      fxRates: { PKR: 1, USD: 278, EUR: 302, GBP: 352, AED: 75.7, INR: 3.3 },
+      paydayStartDay: 1,
+      zakatNisab: 180000,
       pinHash: '',
       lastBackupAt: '',
       unsavedChanges: 0,
     };
   }
+
+  const DEFAULT_FX_RATES = { PKR: 1, USD: 278, EUR: 302, GBP: 352, AED: 75.7, INR: 3.3 };
 
   function ensureStateDefaults(s) {
     if (!s.categories || !Array.isArray(s.categories.expense) || !Array.isArray(s.categories.income)) {
@@ -295,11 +316,26 @@
     if (!Array.isArray(s.bills)) s.bills = [];
     if (!Array.isArray(s.ious)) s.ious = [];
     if (!Array.isArray(s.goals)) s.goals = [];
+    if (!Array.isArray(s.assets)) s.assets = [];
+    if (!Array.isArray(s.debts)) s.debts = [];
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
+    if (!s.fxRates || typeof s.fxRates !== 'object') s.fxRates = { ...DEFAULT_FX_RATES };
+    else s.fxRates = { ...DEFAULT_FX_RATES, ...s.fxRates, PKR: 1 };
+    if (typeof s.paydayStartDay !== 'number' || s.paydayStartDay < 1 || s.paydayStartDay > 28) s.paydayStartDay = 1;
+    if (typeof s.zakatNisab !== 'number' || s.zakatNisab < 0) s.zakatNisab = 180000;
     if (typeof s.pinHash !== 'string') s.pinHash = '';
     if (typeof s.lastBackupAt !== 'string') s.lastBackupAt = '';
     if (typeof s.unsavedChanges !== 'number') s.unsavedChanges = 0;
+    s.wallets.forEach((w) => {
+      if (!w.currency || !CURRENCIES[w.currency]) w.currency = s.currency || 'PKR';
+    });
+    s.bills.forEach((b) => {
+      if (!b.cycle) b.cycle = 'monthly';
+      if (!Array.isArray(b.priceHistory) || b.priceHistory.length === 0) {
+        b.priceHistory = [{ date: todayISO(), amount: Number(b.amount) || 0 }];
+      }
+    });
     s.transactions.forEach((t) => {
       if (!Array.isArray(t.tags)) t.tags = [];
       if (t.splits && !Array.isArray(t.splits)) delete t.splits;
@@ -312,13 +348,45 @@
     return s;
   }
 
+  function getBudgetCfg(raw) {
+    if (typeof raw === 'number') return { limit: raw, rollover: false };
+    if (raw && typeof raw === 'object') return { limit: Number(raw.limit) || 0, rollover: !!raw.rollover };
+    return { limit: 0, rollover: false };
+  }
+
   const iouRemaining = (item) => Math.max(0, (Number(item.amount) || 0) - (Number(item.paidAmount) || 0));
 
   function txCategorySlices(tx) {
+    const scale = txCurrencyScale(tx);
     if (Array.isArray(tx.splits) && tx.splits.length > 0) {
-      return tx.splits.map((s) => ({ category: s.category || 'Uncategorized', amount: Number(s.amount) || 0 }));
+      return tx.splits.map((s) => ({ category: s.category || 'Uncategorized', amount: (Number(s.amount) || 0) * scale }));
     }
-    return [{ category: tx.category || 'Uncategorized', amount: Number(tx.amount) || 0 }];
+    return [{ category: tx.category || 'Uncategorized', amount: (Number(tx.amount) || 0) * scale }];
+  }
+
+  function convertCurrency(amount, fromCur, toCur = state?.currency || 'PKR') {
+    const val = Number(amount) || 0;
+    const f = fromCur || toCur;
+    if (f === toCur) return val;
+    const rates = state?.fxRates || DEFAULT_FX_RATES;
+    const inPkr = val * (Number(rates[f]) || 1);
+    return inPkr / (Number(rates[toCur]) || 1);
+  }
+
+  function getWalletCurrency(walletId) {
+    const w = state?.wallets?.find((x) => x.id === walletId);
+    return w?.currency || state?.currency || 'PKR';
+  }
+
+  function txCurrencyScale(tx) {
+    const wCur = getWalletCurrency(tx.walletId);
+    const pCur = state?.currency || 'PKR';
+    if (wCur === pCur) return 1;
+    return convertCurrency(1, wCur, pCur);
+  }
+
+  function txAmountPrimary(tx) {
+    return (Number(tx.amount) || 0) * txCurrencyScale(tx);
   }
 
   async function hashPin(pin) {
@@ -402,6 +470,9 @@
   // Application State
   let state = loadState();
   let selectedMonth = todayISO().slice(0, 7);
+  let periodMode = 'month';
+  let customRangeStart = '';
+  let customRangeEnd = '';
   let activeTab = 'overview';
   let currentTxType = 'expense';
   let currentIouDir = 'lent';
@@ -414,6 +485,9 @@
   let backupNudgeDismissed = false;
   let smsParsedEntries = [];
   let pinBuffer = '';
+  let txReviewOnly = false;
+  let txBulkMode = false;
+  let txBulkSelected = new Set();
   const PIN_SESSION_KEY = 'paisaflow_pin_unlocked';
 
   function loadState() {
@@ -629,8 +703,8 @@
     });
   }
 
-  function formatMoney(amount, signed = false) {
-    const cfg = CURRENCIES[state.currency] || CURRENCIES.PKR;
+  function formatMoneyIn(amount, currencyCode, signed = false) {
+    const cfg = CURRENCIES[currencyCode] || CURRENCIES.PKR;
     const abs = Math.abs(Number(amount) || 0);
     const formatted = abs.toLocaleString('en-US', {
       minimumFractionDigits: cfg.decimals,
@@ -645,6 +719,10 @@
     return `${cfg.symbol}${formatted}`;
   }
 
+  function formatMoney(amount, signed = false) {
+    return formatMoneyIn(amount, state.currency || 'PKR', signed);
+  }
+
   function getWalletName(id) {
     const w = state.wallets.find((x) => x.id === id);
     return w ? w.name : 'Unknown Wallet';
@@ -653,9 +731,12 @@
   function computeWalletBalances() {
     const map = {};
     state.wallets.forEach((w) => {
+      const cur = w.currency || state.currency || 'PKR';
       map[w.id] = {
         wallet: w,
+        currency: cur,
         balance: Number(w.openingBalance) || 0,
+        balancePrimary: 0,
         inflow: 0,
         outflow: 0,
       };
@@ -669,24 +750,84 @@
         map[tx.walletId].balance -= amt;
         map[tx.walletId].outflow += amt;
       } else if (tx.type === 'transfer') {
-        if (map[tx.walletId]) {
-          map[tx.walletId].balance -= amt;
-          map[tx.walletId].outflow += amt;
+        const fromInfo = map[tx.walletId];
+        const toInfo = map[tx.toWalletId];
+        if (fromInfo) {
+          fromInfo.balance -= amt;
+          fromInfo.outflow += amt;
         }
-        if (map[tx.toWalletId]) {
-          map[tx.toWalletId].balance += amt;
-          map[tx.toWalletId].inflow += amt;
+        if (toInfo) {
+          const fromCur = fromInfo ? fromInfo.currency : state.currency;
+          const converted = convertCurrency(amt, fromCur, toInfo.currency);
+          toInfo.balance += converted;
+          toInfo.inflow += converted;
         }
       }
+    });
+    Object.values(map).forEach((info) => {
+      info.balancePrimary = convertCurrency(info.balance, info.currency, state.currency || 'PKR');
     });
     return map;
   }
 
+  function isoFromDateObj(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function getMonthCycleBounds(ym, paydayStart = state.paydayStartDay || 1) {
+    const [y, m] = ym.split('-').map(Number);
+    if (paydayStart <= 1) {
+      const lastD = new Date(y, m, 0).getDate();
+      return {
+        start: `${ym}-01`,
+        end: `${ym}-${String(lastD).padStart(2, '0')}`,
+        label: formatMonthLabel(ym),
+      };
+    }
+    const prevYm = shiftMonth(ym, -1);
+    const [py, pm] = prevYm.split('-').map(Number);
+    const prevMax = new Date(py, pm, 0).getDate();
+    const sDay = Math.min(paydayStart, prevMax);
+    const startDate = new Date(py, pm - 1, sDay);
+    const endDate = new Date(y, m - 1, paydayStart - 1);
+    const fmtShort = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return {
+      start: isoFromDateObj(startDate),
+      end: isoFromDateObj(endDate),
+      label: `${fmtShort(startDate)} – ${fmtShort(endDate)}`,
+    };
+  }
+
+  function getActiveDateRange() {
+    if (periodMode === 'all' || selectedMonth === 'ALL') {
+      return { mode: 'all', start: null, end: null, label: 'All Time' };
+    }
+    const now = new Date();
+    const today = todayISO();
+    if (periodMode === '30d') {
+      const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+      return { mode: '30d', start: isoFromDateObj(s), end: today, label: 'Last 30 Days' };
+    }
+    if (periodMode === '90d') {
+      const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 89);
+      return { mode: '90d', start: isoFromDateObj(s), end: today, label: 'Last 90 Days' };
+    }
+    if (periodMode === 'ytd') {
+      return { mode: 'ytd', start: `${now.getFullYear()}-01-01`, end: today, label: `YTD ${now.getFullYear()}` };
+    }
+    if (periodMode === 'custom' && customRangeStart && customRangeEnd) {
+      return { mode: 'custom', start: customRangeStart, end: customRangeEnd, label: `${customRangeStart.slice(5)} → ${customRangeEnd.slice(5)}` };
+    }
+    const bounds = getMonthCycleBounds(selectedMonth === 'ALL' ? today.slice(0, 7) : selectedMonth);
+    return { mode: 'month', ...bounds };
+  }
+
   function getPeriodTransactions() {
+    const range = getActiveDateRange();
     const list =
-      selectedMonth === 'ALL'
+      !range.start || !range.end
         ? [...state.transactions]
-        : state.transactions.filter((t) => monthKeyFromDate(t.date) === selectedMonth);
+        : state.transactions.filter((t) => (t.date || '') >= range.start && (t.date || '') <= range.end);
     return list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id.localeCompare(a.id));
   }
 
@@ -721,7 +862,7 @@
     const privBtn = document.getElementById('privacy-toggle-btn');
     if (privBtn) privBtn.classList.toggle('active-toggle', !!state.privacyBlur);
     document.getElementById('currency-select').value = state.currency || 'PKR';
-    document.getElementById('current-month-label').textContent = formatMonthLabel(selectedMonth);
+    document.getElementById('current-month-label').textContent = getActiveDateRange().label;
     document.getElementById('demo-banner').classList.toggle('hidden', !state.isDemo);
 
     const periodTxs = getPeriodTransactions();
@@ -741,13 +882,13 @@
     const incomeTxs = periodTxs.filter((t) => t.type === 'income');
     const expenseTxs = periodTxs.filter((t) => t.type === 'expense');
 
-    const totalIn = incomeTxs.reduce((s, t) => s + Number(t.amount), 0);
-    const totalOut = expenseTxs.reduce((s, t) => s + Number(t.amount), 0);
+    const totalIn = incomeTxs.reduce((s, t) => s + txAmountPrimary(t), 0);
+    const totalOut = expenseTxs.reduce((s, t) => s + txAmountPrimary(t), 0);
     const net = totalIn - totalOut;
     const saveRate = totalIn > 0 ? Math.round((net / totalIn) * 100) : 0;
 
     const walletMap = computeWalletBalances();
-    const totalBalance = Object.values(walletMap).reduce((s, x) => s + x.balance, 0);
+    const totalBalance = Object.values(walletMap).reduce((s, x) => s + x.balancePrimary, 0);
 
     const openLent = state.ious.filter((x) => !x.settled && x.direction === 'lent').reduce((s, x) => s + iouRemaining(x), 0);
     const openBorrowed = state.ious.filter((x) => !x.settled && x.direction === 'borrowed').reduce((s, x) => s + iouRemaining(x), 0);
@@ -874,17 +1015,18 @@
 
     const now = new Date();
     const currentYm = todayISO().slice(0, 7);
-    const budgetTotal = Object.values(state.budgets || {}).reduce((s, v) => s + Number(v || 0), 0);
+    const budgetTotal = Object.values(state.budgets || {}).reduce((s, v) => s + getBudgetCfg(v).limit, 0);
     const base = totalIn > 0 ? totalIn : budgetTotal;
     const baseLabel = totalIn > 0 ? 'income' : 'monthly budgets';
+    const activeRange = getActiveDateRange();
 
-    if (selectedMonth === 'ALL') {
+    if (activeRange.mode !== 'month') {
       const net = totalIn - totalOut;
       amtEl.textContent = formatMoney(net, true);
       amtEl.className = 'safe-amount money-val ' + (net >= 0 ? 'text-in' : 'text-out');
-      pillEl.textContent = 'All Time';
+      pillEl.textContent = activeRange.label;
       pillEl.className = 'status-pill ' + (net >= 0 ? 'ok' : 'over');
-      descEl.textContent = 'Switch to the current month to see your live daily safe-to-spend allowance.';
+      descEl.textContent = 'Switch to Monthly Cycle to see your live daily safe-to-spend allowance.';
       const spentPct = base > 0 ? Math.round((totalOut / base) * 100) : 0;
       spentPctEl.textContent = `${spentPct}%`;
       spentBarEl.style.width = `${Math.min(100, spentPct)}%`;
@@ -1219,9 +1361,10 @@
 
     // Check over-budget categories
     const overBudgets = [];
-    Object.entries(state.budgets || {}).forEach(([cat, limit]) => {
+    Object.entries(state.budgets || {}).forEach(([cat, rawVal]) => {
+      const { limit } = getBudgetCfg(rawVal);
       const spent = (outByCat.find((x) => x.name === cat) || { amount: 0 }).amount;
-      if (spent > limit) overBudgets.push(cat);
+      if (limit > 0 && spent > limit) overBudgets.push(cat);
     });
     if (overBudgets.length > 0) {
       lines.push(`<strong>Over budget:</strong> ${escapeHTML(overBudgets.join(', '))} crossed your monthly limit.`);
@@ -1234,32 +1377,47 @@
     el.innerHTML = lines.map((l) => `<li class="insight-item">${l}</li>`).join('');
   }
 
-  function renderTxRowHTML(tx) {
+  let lastFilteredTxIds = [];
+
+  function renderTxRowHTML(tx, inLedger = false) {
     const isExp = tx.type === 'expense';
     const isInc = tx.type === 'income';
     const hasSplits = Array.isArray(tx.splits) && tx.splits.length > 1;
     const label = hasSplits ? `Split (${tx.splits.length})` : isExp ? tx.category : isInc ? tx.category : 'Transfer';
+    const wCur = getWalletCurrency(tx.walletId);
     const walletDesc =
       tx.type === 'transfer'
         ? `${getWalletName(tx.walletId)} → ${getWalletName(tx.toWalletId)}`
         : getWalletName(tx.walletId);
-    const amountDisplay = isExp
-      ? `-${formatMoney(tx.amount)}`
+    const nativeDisplay = isExp
+      ? `-${formatMoneyIn(tx.amount, wCur)}`
       : isInc
-        ? `+${formatMoney(tx.amount)}`
-        : formatMoney(tx.amount);
+        ? `+${formatMoneyIn(tx.amount, wCur)}`
+        : formatMoneyIn(tx.amount, wCur);
+    const convertedHint =
+      wCur !== (state.currency || 'PKR')
+        ? `<div class="item-sub money-val">≈ ${escapeHTML(formatMoney(txAmountPrimary(tx)))}</div>`
+        : '';
     const amtClass = isExp ? 'text-out' : isInc ? 'text-in' : 'text-transfer';
     const title = tx.note ? tx.note : label;
     const splitSummary = hasSplits
-      ? `<span>&middot;</span><span>${tx.splits.map((s) => `${escapeHTML(s.category)} ${escapeHTML(formatMoney(s.amount))}`).join(', ')}</span>`
+      ? `<span>&middot;</span><span>${tx.splits.map((s) => `${escapeHTML(s.category)} ${escapeHTML(formatMoneyIn(s.amount, wCur))}`).join(', ')}</span>`
       : '';
     const tagsHTML = (tx.tags || [])
       .map((tg) => `<button type="button" class="tag-pill" data-filter-tag="${escapeHTML(tg)}">#${escapeHTML(tg)}</button>`)
       .join('');
+    const reviewHTML = tx.needsReview
+      ? `<span class="review-pill">Needs Review</span><button type="button" class="approve-btn" data-approve-tx="${escapeHTML(tx.id)}" title="Mark reviewed">✓</button>`
+      : '';
+    const bulkCheckbox =
+      inLedger && txBulkMode
+        ? `<input type="checkbox" class="tx-bulk-check" data-bulk-check="${escapeHTML(tx.id)}" ${txBulkSelected.has(tx.id) ? 'checked' : ''} aria-label="Select entry" />`
+        : '';
 
     return `
       <div class="tx-row" data-edit-tx="${escapeHTML(tx.id)}" role="button" tabindex="0">
         <div class="tx-left">
+          ${bulkCheckbox}
           <span class="tx-tag ${tx.type}">${escapeHTML(label)}</span>
           <div class="tx-details">
             <div class="tx-title">${escapeHTML(title)}</div>
@@ -1268,19 +1426,48 @@
               <span>&middot;</span>
               <span>${escapeHTML(tx.date)}</span>
               ${splitSummary}
+              ${reviewHTML}
               ${tagsHTML}
             </div>
           </div>
         </div>
         <div class="tx-right-group">
           <button type="button" class="tx-dup-btn" data-dup-tx="${escapeHTML(tx.id)}" title="Duplicate to today" aria-label="Duplicate to today">⧉</button>
-          <div class="tx-amount ${amtClass}">${escapeHTML(amountDisplay)}</div>
+          <div>
+            <div class="tx-amount money-val ${amtClass}">${escapeHTML(nativeDisplay)}</div>
+            ${convertedHint}
+          </div>
         </div>
       </div>
     `;
   }
 
   function renderTransactionsTab(periodTxs) {
+    // Needs Review badge
+    const reviewCount = state.transactions.filter((t) => t.needsReview).length;
+    const revBtn = document.getElementById('tx-review-filter-btn');
+    const revBadge = document.getElementById('tx-review-badge');
+    if (revBtn && revBadge) {
+      revBadge.textContent = reviewCount;
+      revBtn.classList.toggle('hidden', reviewCount === 0 && !txReviewOnly);
+      revBtn.classList.toggle('active-toggle', txReviewOnly);
+    }
+
+    // Bulk bar sync
+    const bulkBtn = document.getElementById('tx-bulk-toggle-btn');
+    const bulkBar = document.getElementById('tx-bulk-bar');
+    const bulkCountEl = document.getElementById('tx-bulk-count');
+    const bulkCatSel = document.getElementById('tx-bulk-cat-select');
+    if (bulkBtn) bulkBtn.classList.toggle('active-toggle', txBulkMode);
+    if (bulkBar) bulkBar.classList.toggle('hidden', !txBulkMode);
+    if (bulkCountEl) bulkCountEl.innerHTML = `<strong>${txBulkSelected.size}</strong> selected`;
+    if (bulkCatSel && txBulkMode) {
+      const prevBC = bulkCatSel.value;
+      const cats = [...new Set([...getCategories('expense'), ...getCategories('income')])];
+      bulkCatSel.innerHTML = cats.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+      if (prevBC && cats.includes(prevBC)) bulkCatSel.value = prevBC;
+    }
+
     // Populate wallet, category, and tag filter options while preserving selection
     const walletSel = document.getElementById('tx-filter-wallet');
     const prevW = walletSel.value;
@@ -1315,7 +1502,8 @@
     const catF = catSel.value;
     const tagF = tagSel ? tagSel.value : 'all';
 
-    const filtered = periodTxs.filter((tx) => {
+    const sourceList = txReviewOnly ? state.transactions.filter((t) => t.needsReview) : periodTxs;
+    const filtered = sourceList.filter((tx) => {
       if (typeF !== 'all' && tx.type !== typeF) return false;
       if (walletF !== 'all' && tx.walletId !== walletF && tx.toWalletId !== walletF) return false;
       if (catF !== 'all' && !txCategorySlices(tx).some((s) => s.category === catF)) return false;
@@ -1329,18 +1517,20 @@
       return true;
     });
 
-    const fIn = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
-    const fOut = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+    lastFilteredTxIds = filtered.map((t) => t.id);
+
+    const fIn = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + txAmountPrimary(t), 0);
+    const fOut = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + txAmountPrimary(t), 0);
     document.getElementById('tx-summary-bar').innerHTML = `
-      <span>Showing <strong>${filtered.length}</strong> entries</span>
-      <span>In: <strong class="text-in">${formatMoney(fIn)}</strong></span>
-      <span>Out: <strong class="text-out">${formatMoney(fOut)}</strong></span>
-      <span>Net: <strong>${formatMoney(fIn - fOut, true)}</strong></span>
+      <span>Showing <strong>${filtered.length}</strong> ${txReviewOnly ? 'unreviewed ' : ''}entries</span>
+      <span>In: <strong class="text-in money-val">${formatMoney(fIn)}</strong></span>
+      <span>Out: <strong class="text-out money-val">${formatMoney(fOut)}</strong></span>
+      <span>Net: <strong class="money-val">${formatMoney(fIn - fOut, true)}</strong></span>
     `;
 
     const container = document.getElementById('full-tx-list');
     if (filtered.length === 0) {
-      container.innerHTML = `<div class="empty-state">No matching transactions found.</div>`;
+      container.innerHTML = `<div class="empty-state">${txReviewOnly ? 'All caught up! No entries waiting for review.' : 'No matching transactions found.'}</div>`;
       return;
     }
 
@@ -1355,8 +1545,8 @@
     container.innerHTML = Object.entries(groups)
       .map(([date, rows]) => {
         const dayNet = rows.reduce((s, t) => {
-          if (t.type === 'income') return s + Number(t.amount);
-          if (t.type === 'expense') return s - Number(t.amount);
+          if (t.type === 'income') return s + txAmountPrimary(t);
+          if (t.type === 'expense') return s - txAmountPrimary(t);
           return s;
         }, 0);
         const niceDate = new Date(date + 'T00:00:00').toLocaleDateString('en-US', {
@@ -1369,9 +1559,9 @@
           <div class="tx-date-group">
             <div class="tx-date-header">
               <span>${escapeHTML(niceDate)}</span>
-              <span>${dayNet !== 0 ? escapeHTML(formatMoney(dayNet, true)) : 'Transfers only'}</span>
+              <span class="money-val">${dayNet !== 0 ? escapeHTML(formatMoney(dayNet, true)) : 'Transfers only'}</span>
             </div>
-            ${rows.map(renderTxRowHTML).join('')}
+            ${rows.map((r) => renderTxRowHTML(r, true)).join('')}
           </div>
         `;
       })
@@ -1380,7 +1570,28 @@
 
   function renderWalletsTab() {
     const balances = computeWalletBalances();
-    renderNetWorthChart(balances);
+    const liquidTotal = Object.values(balances).reduce((s, x) => s + x.balancePrimary, 0);
+    const assetsTotal = (state.assets || []).reduce((s, a) => s + (Number(a.value) || 0), 0);
+    const debtsTotal = (state.debts || []).reduce((s, d) => s + (Number(d.balance) || 0), 0);
+    const trueNetWorth = liquidTotal + assetsTotal - debtsTotal;
+
+    const elLiq = document.getElementById('bs-liquid');
+    const elAss = document.getElementById('bs-assets');
+    const elAssSub = document.getElementById('bs-assets-sub');
+    const elDeb = document.getElementById('bs-debts');
+    const elDebSub = document.getElementById('bs-debts-sub');
+    const elNw = document.getElementById('bs-networth');
+    if (elLiq) elLiq.textContent = formatMoney(liquidTotal);
+    if (elAss) elAss.textContent = formatMoney(assetsTotal);
+    if (elAssSub) elAssSub.textContent = `${(state.assets || []).length} asset${(state.assets || []).length === 1 ? '' : 's'}`;
+    if (elDeb) elDeb.textContent = formatMoney(debtsTotal);
+    if (elDebSub) elDebSub.textContent = `${(state.debts || []).length} active`;
+    if (elNw) {
+      elNw.textContent = formatMoney(trueNetWorth);
+      elNw.className = 'kpi-value money-val ' + (trueNetWorth >= 0 ? 'text-in' : 'text-out');
+    }
+
+    renderNetWorthChart(balances, assetsTotal - debtsTotal);
 
     const grid = document.getElementById('wallets-grid');
     if (state.wallets.length === 0) {
@@ -1389,16 +1600,18 @@
       grid.innerHTML = state.wallets
         .map((w) => {
           const info = balances[w.id];
+          const isForeign = info.currency !== (state.currency || 'PKR');
           return `
             <article class="wallet-card">
               <div class="wallet-top">
                 <h3 class="wallet-name">${escapeHTML(w.name)}</h3>
-                <span class="wallet-type">${escapeHTML(w.type)}</span>
+                <span class="wallet-type">${escapeHTML(w.type)} &middot; ${escapeHTML(info.currency)}</span>
               </div>
-              <div class="wallet-balance ${info.balance < 0 ? 'text-out' : ''}">${escapeHTML(formatMoney(info.balance))}</div>
+              <div class="wallet-balance money-val ${info.balance < 0 ? 'text-out' : ''}">${escapeHTML(formatMoneyIn(info.balance, info.currency))}</div>
+              ${isForeign ? `<div class="kpi-meta money-val">≈ ${escapeHTML(formatMoney(info.balancePrimary))} (${escapeHTML(state.currency)})</div>` : ''}
               <div class="wallet-stats">
-                <span>In: <strong class="text-in">${escapeHTML(formatMoney(info.inflow))}</strong></span>
-                <span>Out: <strong class="text-out">${escapeHTML(formatMoney(info.outflow))}</strong></span>
+                <span>In: <strong class="text-in money-val">${escapeHTML(formatMoneyIn(info.inflow, info.currency))}</strong></span>
+                <span>Out: <strong class="text-out money-val">${escapeHTML(formatMoneyIn(info.outflow, info.currency))}</strong></span>
               </div>
               <div class="wallet-actions">
                 <button class="btn-secondary btn-sm" data-reconcile-wallet="${escapeHTML(w.id)}" type="button">Fix Actual Balance</button>
@@ -1410,25 +1623,80 @@
         .join('');
     }
 
+    renderAssetsAndDebtsGrids();
     renderGoalsGrid();
   }
 
-  function renderNetWorthChart(balances) {
+  function renderAssetsAndDebtsGrids() {
+    const aWrap = document.getElementById('assets-grid');
+    if (aWrap) {
+      if (!state.assets || state.assets.length === 0) {
+        aWrap.innerHTML = `<div class="empty-state">No non-wallet assets tracked yet. Add Gold, Mutual Funds, Stocks, or a Committee (BC).</div>`;
+      } else {
+        aWrap.innerHTML = state.assets
+          .map(
+            (a) => `
+            <div class="bill-item">
+              <div class="item-top">
+                <div>
+                  <div class="item-title">${escapeHTML(a.name)}</div>
+                  <div class="item-sub">${escapeHTML(a.kind)} ${a.zakatEligible ? '&middot; Zakat-eligible' : '&middot; Exempt'}</div>
+                </div>
+                <div class="item-actions">
+                  <strong class="money-val text-in">${escapeHTML(formatMoney(a.value))}</strong>
+                  <button class="btn-ghost btn-sm" data-edit-asset="${escapeHTML(a.id)}" type="button">Edit</button>
+                </div>
+              </div>
+            </div>
+          `
+          )
+          .join('');
+      }
+    }
+
+    const dWrap = document.getElementById('debts-grid');
+    if (dWrap) {
+      if (!state.debts || state.debts.length === 0) {
+        dWrap.innerHTML = `<div class="empty-state">Debt-free! Add any Credit Card balances, 0% EMIs, or loans to model payoff plans.</div>`;
+      } else {
+        dWrap.innerHTML = state.debts
+          .map((d) => {
+            const monthsEst = d.minPayment > 0 ? Math.ceil(d.balance / d.minPayment) : 0;
+            return `
+              <div class="bill-item">
+                <div class="item-top">
+                  <div>
+                    <div class="item-title">${escapeHTML(d.name)}</div>
+                    <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${escapeHTML(formatMoney(d.minPayment))}/mo${monthsEst ? ` &middot; ~${monthsEst}m` : ''}</div>
+                  </div>
+                  <div class="item-actions">
+                    <strong class="money-val text-out">-${escapeHTML(formatMoney(d.balance))}</strong>
+                    <button class="btn-ghost btn-sm" data-edit-debt="${escapeHTML(d.id)}" type="button">Edit</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+    }
+  }
+
+  function renderNetWorthChart(balances, netAssetsOffset = 0) {
     const container = document.getElementById('networth-chart-container');
     const readout = document.getElementById('networth-readout');
     if (!container || !readout) return;
 
-    const currentTotal = Object.values(balances).reduce((s, x) => s + x.balance, 0);
+    const currentTotal = Object.values(balances).reduce((s, x) => s + x.balancePrimary, 0) + netAssetsOffset;
     const currentYm = todayISO().slice(0, 7);
     const points = [];
 
     for (let i = -5; i <= 0; i++) {
       const ym = shiftMonth(currentYm, i);
-      // End-of-month net worth = currentTotal minus net cashflow (income - expense) occurring strictly after ym
       const laterNet = state.transactions.reduce((sum, t) => {
         if (monthKeyFromDate(t.date) > ym) {
-          if (t.type === 'income') return sum + Number(t.amount);
-          if (t.type === 'expense') return sum - Number(t.amount);
+          if (t.type === 'income') return sum + txAmountPrimary(t);
+          if (t.type === 'expense') return sum - txAmountPrimary(t);
         }
         return sum;
       }, 0);
@@ -1452,13 +1720,6 @@
     const W = 720, H = 185, padL = 24, padR = 24, padT = 26, padB = 30;
     const chartW = W - padL - padR;
     const chartH = H - padT - padB;
-    const fmtShort = (v) => {
-      const abs = Math.abs(v);
-      const sign = v < 0 ? '-' : '';
-      if (abs >= 1e6) return sign + (abs / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-      if (abs >= 1e3) return sign + Math.round(abs / 1e3) + 'k';
-      return sign + Math.round(abs);
-    };
 
     const coords = points.map((p, idx) => ({
       ...p,
@@ -1473,7 +1734,7 @@
       .map(
         (c) => `
           <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--in)" stroke="var(--surface)" stroke-width="2" />
-          <text x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">${escapeHTML(fmtShort(c.val))}</text>
+          <text x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">${escapeHTML(formatCompact(c.val))}</text>
           <text x="${c.x}" y="${padT + chartH + 18}" text-anchor="middle" font-size="12" fill="var(--text-muted)">${escapeHTML(c.shortLabel)}</text>
         `
       )
@@ -1534,8 +1795,25 @@
       .join('');
   }
 
+  function billMonthlyEquivalent(b) {
+    const amt = convertCurrency(Number(b.amount) || 0, getWalletCurrency(b.walletId), state.currency || 'PKR');
+    if (b.cycle === 'weekly') return (amt * 52) / 12;
+    if (b.cycle === 'quarterly') return amt / 3;
+    if (b.cycle === 'yearly') return amt / 12;
+    return amt;
+  }
+
+  function daysUntilNextDue(dueDay) {
+    const now = new Date();
+    const todayD = now.getDate();
+    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const target = Math.min(Number(dueDay) || 1, dim);
+    if (target >= todayD) return target - todayD;
+    return dim - todayD + target;
+  }
+
   function renderBudgetsAndBillsTab(periodTxs) {
-    // Budgets (split-aware)
+    // Budgets (split-aware + Rollover Envelopes)
     const budgetWrap = document.getElementById('budgets-list');
     const outByCat = {};
     periodTxs
@@ -1546,22 +1824,37 @@
         });
       });
 
+    // Previous cycle spend for rollover calculation
+    const prevOutByCat = {};
+    const anchorYm = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : selectedMonth;
+    const prevBounds = getMonthCycleBounds(shiftMonth(anchorYm, -1));
+    state.transactions
+      .filter((t) => t.type === 'expense' && (t.date || '') >= prevBounds.start && (t.date || '') <= prevBounds.end)
+      .forEach((t) => {
+        txCategorySlices(t).forEach((s) => {
+          prevOutByCat[s.category] = (prevOutByCat[s.category] || 0) + s.amount;
+        });
+      });
+
     const budgetEntries = Object.entries(state.budgets || {});
     if (budgetEntries.length === 0) {
       budgetWrap.innerHTML = `<div class="empty-state">No monthly limits set yet. Click <strong>+ Set Limit</strong> to cap a spending category.</div>`;
     } else {
       budgetWrap.innerHTML = budgetEntries
-        .map(([cat, limit]) => {
+        .map(([cat, rawCfg]) => {
+          const cfg = getBudgetCfg(rawCfg);
+          const rolloverBonus = cfg.rollover ? Math.max(0, cfg.limit - (prevOutByCat[cat] || 0)) : 0;
+          const effLimit = cfg.limit + rolloverBonus;
           const spent = outByCat[cat] || 0;
-          const pct = Math.round((spent / limit) * 100);
+          const pct = effLimit > 0 ? Math.round((spent / effLimit) * 100) : 0;
           const barW = Math.min(100, pct);
           let statusCls = 'ok';
           let fillCls = 'in';
-          let statusTxt = `${formatMoney(limit - spent)} left`;
+          let statusTxt = `${formatMoney(effLimit - spent)} left`;
           if (pct >= 100) {
             statusCls = 'over';
             fillCls = 'out';
-            statusTxt = `Over by ${formatMoney(spent - limit)}`;
+            statusTxt = `Over by ${formatMoney(spent - effLimit)}`;
           } else if (pct >= 80) {
             statusCls = 'warn';
             fillCls = 'warn';
@@ -1571,8 +1864,8 @@
             <div class="budget-item">
               <div class="item-top">
                 <div>
-                  <div class="item-title">${escapeHTML(cat)}</div>
-                  <div class="item-sub money-val">${escapeHTML(formatMoney(spent))} of ${escapeHTML(formatMoney(limit))}</div>
+                  <div class="item-title">${escapeHTML(cat)} ${cfg.rollover ? '<span class="status-pill ok">Rollover</span>' : ''}</div>
+                  <div class="item-sub money-val">${escapeHTML(formatMoney(spent))} of ${escapeHTML(formatMoney(effLimit))}${rolloverBonus > 0 ? ` (incl. +${escapeHTML(formatMoney(rolloverBonus))} rolled over)` : ''}</div>
                 </div>
                 <div class="item-actions">
                   <span class="status-pill ${statusCls}">${escapeHTML(statusTxt)}</span>
@@ -1588,29 +1881,58 @@
         .join('');
     }
 
-    // Recurring Bills
+    // Subscriptions & Recurring Audit Summary
+    const auditBar = document.getElementById('subs-audit-bar');
+    const expBills = (state.bills || []).filter((b) => b.type === 'expense');
+    const monthlyBurn = expBills.reduce((s, b) => s + billMonthlyEquivalent(b), 0);
+    const yearlyBurn = monthlyBurn * 12;
+    const nextDueBill = expBills
+      .map((b) => ({ b, inDays: daysUntilNextDue(b.dueDay) }))
+      .sort((a, b) => a.inDays - b.inDays)[0];
+    if (auditBar) {
+      auditBar.innerHTML = `
+        <span>Monthly Burn: <strong class="text-out money-val">${escapeHTML(formatMoney(monthlyBurn))}</strong></span>
+        <span>Yearly Total: <strong class="text-out money-val">${escapeHTML(formatMoney(yearlyBurn))}</strong></span>
+        ${nextDueBill ? `<span>Next Due: <strong>${escapeHTML(nextDueBill.b.title)}</strong> (${nextDueBill.inDays === 0 ? 'today' : `in ${nextDueBill.inDays}d`})</span>` : ''}
+      `;
+    }
+
+    // Recurring Bills & Subscriptions List
     const billWrap = document.getElementById('bills-list');
     const targetMonth = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : selectedMonth;
+    const cycleLabel = { weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
     if (!state.bills || state.bills.length === 0) {
-      billWrap.innerHTML = `<div class="empty-state">No recurring bills or income yet. Add rent, internet, or salary for 1-click monthly logging.</div>`;
+      billWrap.innerHTML = `<div class="empty-state">No recurring bills or subscriptions yet. Add rent, fiber, or streaming services to track burn and price hikes.</div>`;
     } else {
       billWrap.innerHTML = state.bills
         .map((b) => {
           const loggedThisMonth = b.lastLoggedMonth === targetMonth;
+          const hist = b.priceHistory || [];
+          let hikePill = '';
+          if (hist.length >= 2) {
+            const first = Number(hist[0].amount) || 0;
+            const latest = Number(b.amount) || 0;
+            if (first > 0 && Math.abs(latest - first) >= 1) {
+              const pctDiff = Math.round(((latest - first) / first) * 100);
+              hikePill = `<span class="status-pill ${pctDiff > 0 ? 'over' : 'ok'}" title="Was ${escapeHTML(formatMoney(first))} on ${escapeHTML(hist[0].date)}">${pctDiff > 0 ? '+' : ''}${pctDiff}% price</span>`;
+            }
+          }
+          const eqMo = b.cycle && b.cycle !== 'monthly' ? ` · ${formatMoney(billMonthlyEquivalent(b))}/mo` : '';
           return `
             <div class="bill-item">
               <div class="item-top">
                 <div>
-                  <div class="item-title">${escapeHTML(b.title)}</div>
-                  <div class="item-sub">Day ${b.dueDay} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(b.walletId))}</div>
+                  <div class="item-title">${escapeHTML(b.title)} <span class="wallet-type">${escapeHTML(cycleLabel[b.cycle || 'monthly'] || 'Monthly')}</span> ${hikePill}</div>
+                  <div class="item-sub">Day ${b.dueDay} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(b.walletId))}${escapeHTML(eqMo)}</div>
                 </div>
                 <div class="item-actions">
                   <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(b.amount))}</strong>
                   ${
                     loggedThisMonth
                       ? `<span class="status-pill ok">Logged</span>`
-                      : `<button class="btn-secondary btn-sm" data-log-bill="${escapeHTML(b.id)}" type="button">Log Now</button>`
+                      : `<button class="btn-secondary btn-sm" data-log-bill="${escapeHTML(b.id)}" type="button">Log</button>`
                   }
+                  <button class="btn-ghost btn-sm" data-edit-bill="${escapeHTML(b.id)}" type="button">Edit</button>
                   <button class="btn-ghost btn-sm" data-delete-bill="${escapeHTML(b.id)}" type="button" title="Delete">&times;</button>
                 </div>
               </div>
@@ -2050,7 +2372,7 @@
         category = learned?.category || cats[cats.length - 1] || (type === 'income' ? 'Other Income' : 'Other Expense');
       }
 
-      parsed.push({ id: uid(), type, amount, date, walletId, category, note, tags });
+      parsed.push({ id: uid(), type, amount, date, walletId, category, note, tags, needsReview: true });
     });
 
     return { parsed, skippedDupCount };
@@ -2140,14 +2462,277 @@
       document.getElementById('wallet-id').value = existing.id;
       document.getElementById('wallet-name').value = existing.name;
       document.getElementById('wallet-type').value = existing.type;
+      document.getElementById('wallet-currency').value = existing.currency || state.currency || 'PKR';
       document.getElementById('wallet-opening').value = existing.openingBalance;
       document.getElementById('wallet-delete-btn').classList.remove('hidden');
     } else {
       document.getElementById('wallet-modal-title').textContent = 'Add Wallet';
       document.getElementById('wallet-id').value = '';
+      document.getElementById('wallet-currency').value = state.currency || 'PKR';
       document.getElementById('wallet-delete-btn').classList.add('hidden');
     }
     openModal('wallet-modal');
+  }
+
+  function openBillModal(existing = null) {
+    document.getElementById('bill-form').reset();
+    populateWalletSelect(document.getElementById('bill-wallet'), existing?.walletId);
+    if (existing) {
+      document.getElementById('bill-modal-title').textContent = 'Edit Recurring / Subscription';
+      document.getElementById('bill-id').value = existing.id;
+      document.getElementById('bill-title').value = existing.title;
+      document.getElementById('bill-type').value = existing.type;
+      document.getElementById('bill-cycle').value = existing.cycle || 'monthly';
+      document.getElementById('bill-amount').value = existing.amount;
+      document.getElementById('bill-day').value = existing.dueDay || 1;
+      populateCategorySelect(document.getElementById('bill-category'), existing.type, existing.category);
+    } else {
+      document.getElementById('bill-modal-title').textContent = 'Add Recurring / Subscription';
+      document.getElementById('bill-id').value = '';
+      document.getElementById('bill-cycle').value = 'monthly';
+      populateCategorySelect(document.getElementById('bill-category'), 'expense');
+    }
+    openModal('bill-modal');
+  }
+
+  function openPeriodModal() {
+    const range = getActiveDateRange();
+    document.getElementById('range-start-input').value = customRangeStart || range.start || todayISO().slice(0, 8) + '01';
+    document.getElementById('range-end-input').value = customRangeEnd || range.end || todayISO();
+    document.getElementById('payday-start-input').value = state.paydayStartDay || 1;
+    openModal('period-modal');
+  }
+
+  function openFxModal() {
+    ['USD', 'EUR', 'GBP', 'AED', 'INR'].forEach((code) => {
+      const inp = document.getElementById(`fx-${code}`);
+      if (inp) inp.value = state.fxRates?.[code] || DEFAULT_FX_RATES[code];
+    });
+    openModal('fx-modal');
+  }
+
+  function openAssetModal(existing = null) {
+    document.getElementById('asset-form').reset();
+    if (existing) {
+      document.getElementById('asset-modal-title').textContent = 'Edit Asset / Investment';
+      document.getElementById('asset-id').value = existing.id;
+      document.getElementById('asset-name').value = existing.name;
+      document.getElementById('asset-kind').value = existing.kind;
+      document.getElementById('asset-value').value = existing.value;
+      document.getElementById('asset-zakat').checked = !!existing.zakatEligible;
+      document.getElementById('asset-delete-btn').classList.remove('hidden');
+    } else {
+      document.getElementById('asset-modal-title').textContent = 'Add Asset / Investment';
+      document.getElementById('asset-id').value = '';
+      document.getElementById('asset-zakat').checked = true;
+      document.getElementById('asset-delete-btn').classList.add('hidden');
+    }
+    openModal('asset-modal');
+  }
+
+  function openDebtModal(existing = null) {
+    document.getElementById('debt-form').reset();
+    if (existing) {
+      document.getElementById('debt-modal-title').textContent = 'Edit Debt / EMI';
+      document.getElementById('debt-id').value = existing.id;
+      document.getElementById('debt-name').value = existing.name;
+      document.getElementById('debt-balance').value = existing.balance;
+      document.getElementById('debt-apr').value = existing.apr || 0;
+      document.getElementById('debt-min').value = existing.minPayment;
+      document.getElementById('debt-delete-btn').classList.remove('hidden');
+    } else {
+      document.getElementById('debt-modal-title').textContent = 'Add Debt / EMI / Card Balance';
+      document.getElementById('debt-id').value = '';
+      document.getElementById('debt-apr').value = '0';
+      document.getElementById('debt-delete-btn').classList.add('hidden');
+    }
+    openModal('debt-modal');
+  }
+
+  function simulateDebtPayoff(debts, extraMonthly, strategy) {
+    const items = debts
+      .filter((d) => Number(d.balance) > 0)
+      .map((d) => ({
+        name: d.name,
+        bal: Number(d.balance),
+        apr: Number(d.apr) || 0,
+        min: Math.max(1, Number(d.minPayment) || 1),
+      }));
+    if (!items.length) return { months: 0, totalInterest: 0, order: [] };
+    let months = 0;
+    let totalInterest = 0;
+    const order = [];
+    while (items.some((x) => x.bal > 0.01) && months < 360) {
+      months += 1;
+      items.forEach((x) => {
+        if (x.bal <= 0) return;
+        const interest = x.bal * (x.apr / 100 / 12);
+        totalInterest += interest;
+        x.bal += interest;
+      });
+      let pool = extraMonthly;
+      items.forEach((x) => {
+        if (x.bal <= 0) {
+          pool += x.min;
+          return;
+        }
+        const paid = Math.min(x.bal, x.min);
+        x.bal -= paid;
+        if (x.bal <= 0.01) {
+          x.bal = 0;
+          order.push(x.name);
+        }
+      });
+      const active = items.filter((x) => x.bal > 0.01);
+      active.sort((a, b) => (strategy === 'avalanche' ? b.apr - a.apr || a.bal - b.bal : a.bal - b.bal || b.apr - a.apr));
+      for (const target of active) {
+        if (pool <= 0.01) break;
+        const extra = Math.min(target.bal, pool);
+        target.bal -= extra;
+        pool -= extra;
+        if (target.bal <= 0.01) {
+          target.bal = 0;
+          if (!order.includes(target.name)) order.push(target.name);
+        }
+      }
+    }
+    return { months, totalInterest, order };
+  }
+
+  function renderPayoffComparison() {
+    const wrap = document.getElementById('payoff-results');
+    if (!wrap) return;
+    const debts = (state.debts || []).filter((d) => Number(d.balance) > 0);
+    if (!debts.length) {
+      wrap.innerHTML = `<div class="empty-state">No active debts or EMIs. You're debt-free!</div>`;
+      return;
+    }
+    const extra = Math.max(0, parseFloat(document.getElementById('payoff-extra-input').value) || 0);
+    const totalDebt = debts.reduce((s, d) => s + Number(d.balance), 0);
+    const totalMin = debts.reduce((s, d) => s + Number(d.minPayment), 0);
+    const snow = simulateDebtPayoff(debts, extra, 'snowball');
+    const aval = simulateDebtPayoff(debts, extra, 'avalanche');
+    const savedInt = Math.max(0, snow.totalInterest - aval.totalInterest);
+    const fmtDate = (m) => {
+      const dt = new Date();
+      dt.setMonth(dt.getMonth() + m);
+      return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    };
+
+    wrap.innerHTML = `
+      <div class="tx-summary-bar" style="margin:0">
+        <span>Total Debt: <strong class="text-out money-val">${escapeHTML(formatMoney(totalDebt))}</strong></span>
+        <span>Monthly Outflow: <strong class="money-val">${escapeHTML(formatMoney(totalMin + extra))}/mo</strong></span>
+      </div>
+      <div class="payoff-grid">
+        <div class="payoff-card ${snow.totalInterest <= aval.totalInterest ? 'winner' : ''}">
+          <strong>Snowball (Smallest Balance First)</strong>
+          <div>Debt-free in <strong>${snow.months} months</strong> (${escapeHTML(fmtDate(snow.months))})</div>
+          <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(snow.totalInterest))}</strong></div>
+          <div class="item-sub">Payoff order: ${escapeHTML(snow.order.join(' → ') || '—')}</div>
+        </div>
+        <div class="payoff-card ${aval.totalInterest <= snow.totalInterest ? 'winner' : ''}">
+          <strong>Avalanche (Highest APR First)</strong>
+          <div>Debt-free in <strong>${aval.months} months</strong> (${escapeHTML(fmtDate(aval.months))})</div>
+          <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(aval.totalInterest))}</strong></div>
+          <div class="item-sub">${savedInt > 1 ? `Saves ${escapeHTML(formatMoney(savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function openPayoffModal() {
+    renderPayoffComparison();
+    openModal('payoff-modal');
+  }
+
+  function renderZakatEstimator() {
+    const wrap = document.getElementById('zakat-results');
+    if (!wrap) return;
+    const nisab = Math.max(0, parseFloat(document.getElementById('zakat-nisab-input').value) || 0);
+    const liquid = Object.values(computeWalletBalances()).reduce((s, x) => s + Math.max(0, x.balancePrimary), 0);
+    const eligibleAssets = (state.assets || [])
+      .filter((a) => a.zakatEligible)
+      .reduce((s, a) => s + (Number(a.value) || 0), 0);
+    const lentOpen = (state.ious || [])
+      .filter((x) => !x.settled && x.direction === 'lent')
+      .reduce((s, x) => s + iouRemaining(x), 0);
+    const borrowedOpen = (state.ious || [])
+      .filter((x) => !x.settled && x.direction === 'borrowed')
+      .reduce((s, x) => s + iouRemaining(x), 0);
+    const debtsTotal = (state.debts || []).reduce((s, d) => s + (Number(d.balance) || 0), 0);
+
+    const netZakatable = Math.max(0, liquid + eligibleAssets + lentOpen - debtsTotal - borrowedOpen);
+    const eligible = netZakatable >= nisab;
+    const zakatDue = eligible ? netZakatable * 0.025 : 0;
+
+    wrap.innerHTML = `
+      <table class="csv-table">
+        <tbody>
+          <tr><td>Liquid Wallets</td><td class="money-val text-in">+${escapeHTML(formatMoney(liquid))}</td></tr>
+          <tr><td>Zakat-Eligible Assets</td><td class="money-val text-in">+${escapeHTML(formatMoney(eligibleAssets))}</td></tr>
+          <tr><td>Receivable Khata (Owed to you)</td><td class="money-val text-in">+${escapeHTML(formatMoney(lentOpen))}</td></tr>
+          <tr><td>Less: Debts &amp; Payable Khata</td><td class="money-val text-out">-${escapeHTML(formatMoney(debtsTotal + borrowedOpen))}</td></tr>
+          <tr><td><strong>Net Zakatable Wealth</strong></td><td class="money-val"><strong>${escapeHTML(formatMoney(netZakatable))}</strong></td></tr>
+        </tbody>
+      </table>
+      <div class="security-card">
+        <div>
+          <strong>Estimated Annual Zakat (2.5%)</strong>
+          <div class="item-sub">${eligible ? `Above Nisab (${formatMoney(nisab)})` : `Below Nisab threshold (${formatMoney(nisab)})`}</div>
+        </div>
+        <strong class="money-val ${eligible ? 'text-in' : ''}" style="font-size:18px">${escapeHTML(formatMoney(zakatDue))}</strong>
+      </div>
+    `;
+  }
+
+  function openZakatModal() {
+    document.getElementById('zakat-nisab-input').value = state.zakatNisab || 180000;
+    renderZakatEstimator();
+    openModal('zakat-modal');
+  }
+
+  let activeVoiceRec = null;
+  function startVoiceQuickLog() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const btn = document.getElementById('voice-quicklog-btn');
+    if (!SpeechRec) {
+      showToast('Voice input not supported in this browser — type directly in Quick-Log.');
+      return;
+    }
+    if (activeVoiceRec) {
+      activeVoiceRec.stop();
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = 'en-US';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    activeVoiceRec = rec;
+    btn?.classList.add('voice-listening');
+    showToast('Listening... speak e.g. "chai 250 cash"');
+
+    rec.onresult = (ev) => {
+      const spoken = ev.results?.[0]?.[0]?.transcript || '';
+      if (spoken) {
+        const inp = document.getElementById('quicklog-input');
+        inp.value = spoken;
+        inp.dispatchEvent(new Event('input'));
+        inp.focus();
+        showToast(`Heard: "${spoken}" — press Enter to log.`);
+      }
+    };
+    rec.onerror = () => showToast('Could not hear clearly — try again or type.');
+    rec.onend = () => {
+      activeVoiceRec = null;
+      btn?.classList.remove('voice-listening');
+    };
+    try {
+      rec.start();
+    } catch {
+      activeVoiceRec = null;
+      btn?.classList.remove('voice-listening');
+    }
   }
 
   // ============================================================
@@ -2614,11 +3199,12 @@
 
   // Monthly Executive Report & Print/PDF
   function buildMonthlyReportData() {
+    const activeRange = getActiveDateRange();
     const targetYm = selectedMonth;
-    const isAll = targetYm === 'ALL';
+    const isAll = activeRange.mode !== 'month';
     const curTxs = getPeriodTransactions();
-    const curIn = curTxs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
-    const curOut = curTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+    const curIn = curTxs.filter((t) => t.type === 'income').reduce((s, t) => s + txAmountPrimary(t), 0);
+    const curOut = curTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + txAmountPrimary(t), 0);
     const net = curIn - curOut;
     const saveRate = curIn > 0 ? Math.round((net / curIn) * 100) : 0;
 
@@ -2626,7 +3212,7 @@
     const inByCat = groupByCategory(curTxs.filter((t) => t.type === 'income'));
     const biggestExpense = curTxs
       .filter((t) => t.type === 'expense')
-      .sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+      .sort((a, b) => txAmountPrimary(b) - txAmountPrimary(a))[0];
 
     // Month-over-Month diff
     let prevOut = 0;
@@ -2635,10 +3221,11 @@
     let prevLabel = '';
     if (!isAll) {
       const prevYm = shiftMonth(targetYm, -1);
-      prevLabel = formatMonthLabel(prevYm);
-      const prevTxs = state.transactions.filter((t) => monthKeyFromDate(t.date) === prevYm);
-      prevIn = prevTxs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
-      prevOut = prevTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+      const prevBounds = getMonthCycleBounds(prevYm);
+      prevLabel = prevBounds.label;
+      const prevTxs = state.transactions.filter((t) => (t.date || '') >= prevBounds.start && (t.date || '') <= prevBounds.end);
+      prevIn = prevTxs.filter((t) => t.type === 'income').reduce((s, t) => s + txAmountPrimary(t), 0);
+      prevOut = prevTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + txAmountPrimary(t), 0);
       groupByCategory(prevTxs.filter((t) => t.type === 'expense')).forEach(({ name, amount }) => {
         prevOutMap[name] = amount;
       });
@@ -2661,7 +3248,10 @@
     }
 
     const walletMap = computeWalletBalances();
-    const totalNetWorth = Object.values(walletMap).reduce((s, x) => s + x.balance, 0);
+    const liquidTotal = Object.values(walletMap).reduce((s, x) => s + x.balancePrimary, 0);
+    const assetsTotal = (state.assets || []).reduce((s, a) => s + (Number(a.value) || 0), 0);
+    const debtsTotal = (state.debts || []).reduce((s, d) => s + (Number(d.balance) || 0), 0);
+    const totalNetWorth = liquidTotal + assetsTotal - debtsTotal;
     const openLent = state.ious.filter((x) => !x.settled && x.direction === 'lent').reduce((s, x) => s + iouRemaining(x), 0);
     const openBorrowed = state.ious.filter((x) => !x.settled && x.direction === 'borrowed').reduce((s, x) => s + iouRemaining(x), 0);
 
@@ -2673,7 +3263,7 @@
     else grade = { label: 'Tight Margin', cls: 'warn' };
 
     return {
-      periodLabel: formatMonthLabel(targetYm),
+      periodLabel: activeRange.label,
       isAll,
       curIn,
       curOut,
@@ -2733,8 +3323,8 @@
 
     const walletRows = Object.values(r.walletMap)
       .map(
-        ({ wallet, balance }) =>
-          `<tr><td>${escapeHTML(wallet.name)} <span class="item-sub">(${escapeHTML(wallet.type)})</span></td><td class="money-val" style="font-weight:600">${escapeHTML(formatMoney(balance))}</td></tr>`
+        ({ wallet, currency, balance, balancePrimary }) =>
+          `<tr><td>${escapeHTML(wallet.name)} <span class="item-sub">(${escapeHTML(currency)})</span></td><td class="money-val" style="font-weight:600">${escapeHTML(formatMoneyIn(balance, currency))}${currency !== state.currency ? ` <span class="item-sub">(≈ ${escapeHTML(formatMoney(balancePrimary))})</span>` : ''}</td></tr>`
       )
       .join('');
 
@@ -2941,34 +3531,34 @@
       document.querySelector('.tab-btn[data-tab="transactions"]').click();
     });
 
-    // Month switcher
+    // Month & Period switcher
     document.getElementById('prev-month-btn').addEventListener('click', () => {
+      periodMode = 'month';
       selectedMonth = shiftMonth(selectedMonth, -1);
       renderAll();
     });
     document.getElementById('next-month-btn').addEventListener('click', () => {
+      periodMode = 'month';
       selectedMonth = shiftMonth(selectedMonth, 1);
       renderAll();
     });
-    document.getElementById('current-month-label').addEventListener('click', () => {
-      selectedMonth = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : 'ALL';
-      renderAll();
-    });
+    document.getElementById('current-month-label').addEventListener('click', openPeriodModal);
+    document.getElementById('open-period-modal-btn')?.addEventListener('click', openPeriodModal);
 
     // Currency & Theme
     document.getElementById('currency-select').addEventListener('change', (e) => {
       state.currency = e.target.value;
-      saveState();
+      saveState(false);
       renderAll();
     });
     document.getElementById('theme-toggle-btn').addEventListener('click', () => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
-      saveState();
+      saveState(false);
       renderAll();
     });
     document.getElementById('privacy-toggle-btn').addEventListener('click', () => {
       state.privacyBlur = !state.privacyBlur;
-      saveState();
+      saveState(false);
       renderAll();
       showToast(state.privacyBlur ? 'Privacy blur on.' : 'Amounts visible.');
     });
@@ -2977,7 +3567,7 @@
     document.getElementById('clear-demo-btn').addEventListener('click', () => {
       if (!confirm('Clear sample data and start fresh with your own Cash & Bank wallets?')) return;
       state = buildEmptyState(state.currency, state.theme);
-      saveState();
+      saveState(false);
       renderAll();
       showToast('Started fresh! Add your wallet balances or first entry.');
     });
@@ -2989,16 +3579,15 @@
 
     document.getElementById('open-budget-modal-btn').addEventListener('click', () => {
       populateCategorySelect(document.getElementById('budget-category'), 'expense');
-      document.getElementById('budget-limit').value = '';
+      const firstCat = document.getElementById('budget-category').value;
+      const existing = state.budgets?.[firstCat] ? getBudgetCfg(state.budgets[firstCat]) : null;
+      document.getElementById('budget-limit').value = existing?.limit || '';
+      const rollEl = document.getElementById('budget-rollover');
+      if (rollEl) rollEl.checked = !!existing?.rollover;
       openModal('budget-modal');
     });
 
-    document.getElementById('open-bill-modal-btn').addEventListener('click', () => {
-      document.getElementById('bill-form').reset();
-      populateWalletSelect(document.getElementById('bill-wallet'));
-      populateCategorySelect(document.getElementById('bill-category'), 'expense');
-      openModal('bill-modal');
-    });
+    document.getElementById('open-bill-modal-btn').addEventListener('click', () => openBillModal());
 
     document.getElementById('bill-type').addEventListener('change', (e) => {
       populateCategorySelect(document.getElementById('bill-category'), e.target.value);
@@ -3292,15 +3881,16 @@
       const id = document.getElementById('wallet-id').value;
       const name = document.getElementById('wallet-name').value.trim();
       const type = document.getElementById('wallet-type').value;
+      const currency = document.getElementById('wallet-currency')?.value || state.currency || 'PKR';
       const openingBalance = parseFloat(document.getElementById('wallet-opening').value) || 0;
       if (!name) return;
 
       if (id) {
         const w = state.wallets.find((x) => x.id === id);
-        if (w) Object.assign(w, { name, type, openingBalance });
+        if (w) Object.assign(w, { name, type, currency, openingBalance });
         showToast('Wallet updated.');
       } else {
-        state.wallets.push({ id: uid(), name, type, openingBalance });
+        state.wallets.push({ id: uid(), name, type, currency, openingBalance });
         showToast('Wallet created.');
       }
       saveState();
@@ -3327,31 +3917,56 @@
       e.preventDefault();
       const cat = document.getElementById('budget-category').value;
       const limit = parseFloat(document.getElementById('budget-limit').value);
+      const rollover = !!document.getElementById('budget-rollover')?.checked;
       if (!limit || limit <= 0) return;
-      state.budgets[cat] = limit;
+      state.budgets[cat] = { limit, rollover };
       saveState();
       closeModal('budget-modal');
       renderAll();
-      showToast(`Budget set for ${cat}.`);
+      showToast(`Budget set for ${cat}${rollover ? ' (Rollover on)' : ''}.`);
     });
 
-    // Submit Recurring Bill
+    // Submit Recurring Bill / Subscription (supports editing + price history)
     document.getElementById('bill-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      state.bills.push({
-        id: uid(),
-        title: document.getElementById('bill-title').value.trim(),
-        type: document.getElementById('bill-type').value,
-        amount: parseFloat(document.getElementById('bill-amount').value),
-        dueDay: parseInt(document.getElementById('bill-day').value, 10) || 1,
-        walletId: document.getElementById('bill-wallet').value,
-        category: document.getElementById('bill-category').value,
-        lastLoggedMonth: '',
-      });
+      const id = document.getElementById('bill-id')?.value || '';
+      const title = document.getElementById('bill-title').value.trim();
+      const type = document.getElementById('bill-type').value;
+      const cycle = document.getElementById('bill-cycle')?.value || 'monthly';
+      const amount = parseFloat(document.getElementById('bill-amount').value);
+      const dueDay = parseInt(document.getElementById('bill-day').value, 10) || 1;
+      const walletId = document.getElementById('bill-wallet').value;
+      const category = document.getElementById('bill-category').value;
+      if (!title || !amount || amount <= 0) return;
+
+      if (id) {
+        const b = state.bills.find((x) => x.id === id);
+        if (b) {
+          b.priceHistory = Array.isArray(b.priceHistory) && b.priceHistory.length ? b.priceHistory : [{ date: todayISO(), amount: b.amount }];
+          if (Math.abs(Number(b.amount) - amount) >= 0.01) {
+            b.priceHistory.push({ date: todayISO(), amount });
+          }
+          Object.assign(b, { title, type, cycle, amount, dueDay, walletId, category });
+        }
+        showToast('Recurring item updated.');
+      } else {
+        state.bills.push({
+          id: uid(),
+          title,
+          type,
+          cycle,
+          amount,
+          dueDay,
+          walletId,
+          category,
+          lastLoggedMonth: '',
+          priceHistory: [{ date: todayISO(), amount }],
+        });
+        showToast('Recurring item added.');
+      }
       saveState();
       closeModal('bill-modal');
       renderAll();
-      showToast('Recurring item added.');
     });
 
     // Submit IOU
@@ -3691,8 +4306,39 @@
         return;
       }
 
+      const bulkChk = e.target.closest('[data-bulk-check]');
+      if (bulkChk) {
+        e.stopPropagation();
+        const id = bulkChk.dataset.bulkCheck;
+        if (bulkChk.checked) txBulkSelected.add(id);
+        else txBulkSelected.delete(id);
+        const cEl = document.getElementById('tx-bulk-count');
+        if (cEl) cEl.innerHTML = `<strong>${txBulkSelected.size}</strong> selected`;
+        return;
+      }
+
+      const approveTx = e.target.closest('[data-approve-tx]');
+      if (approveTx) {
+        e.stopPropagation();
+        const tx = state.transactions.find((t) => t.id === approveTx.dataset.approveTx);
+        if (tx) {
+          delete tx.needsReview;
+          saveState();
+          renderAll();
+          showToast('Marked as reviewed.');
+        }
+        return;
+      }
+
       const txEl = e.target.closest('[data-edit-tx]');
       if (txEl) {
+        if (txBulkMode && activeTab === 'transactions') {
+          const id = txEl.dataset.editTx;
+          if (txBulkSelected.has(id)) txBulkSelected.delete(id);
+          else txBulkSelected.add(id);
+          renderTransactionsTab(getPeriodTransactions());
+          return;
+        }
         const tx = state.transactions.find((t) => t.id === txEl.dataset.editTx);
         if (tx) openTxModal(tx);
         return;
@@ -3705,11 +4351,43 @@
         return;
       }
 
+      const editAsset = e.target.closest('[data-edit-asset]');
+      if (editAsset) {
+        const a = (state.assets || []).find((x) => x.id === editAsset.dataset.editAsset);
+        if (a) openAssetModal(a);
+        return;
+      }
+
+      const editDebt = e.target.closest('[data-edit-debt]');
+      if (editDebt) {
+        const d = (state.debts || []).find((x) => x.id === editDebt.dataset.editDebt);
+        if (d) openDebtModal(d);
+        return;
+      }
+
+      const editBill = e.target.closest('[data-edit-bill]');
+      if (editBill) {
+        const b = (state.bills || []).find((x) => x.id === editBill.dataset.editBill);
+        if (b) openBillModal(b);
+        return;
+      }
+
+      const rangePresetBtn = e.target.closest('[data-range-preset]');
+      if (rangePresetBtn) {
+        const p = rangePresetBtn.dataset.rangePreset;
+        periodMode = p;
+        if (p === 'all') selectedMonth = 'ALL';
+        else if (p === 'month' && selectedMonth === 'ALL') selectedMonth = todayISO().slice(0, 7);
+        closeModal('period-modal');
+        renderAll();
+        return;
+      }
+
       const recWallet = e.target.closest('[data-reconcile-wallet]');
       if (recWallet) {
         const wId = recWallet.dataset.reconcileWallet;
         const info = computeWalletBalances()[wId];
-        const raw = prompt(`Actual balance right now in "${info.wallet.name}"? (Currently shows ${info.balance})`, String(info.balance));
+        const raw = prompt(`Actual balance right now in "${info.wallet.name}" (${info.currency})? (Currently shows ${info.balance})`, String(info.balance));
         if (raw === null) return;
         const actual = parseFloat(raw);
         if (Number.isNaN(actual)) return;
@@ -3730,7 +4408,7 @@
         });
         saveState();
         renderAll();
-        showToast(`Adjusted ${info.wallet.name} by ${formatMoney(diff, true)}.`);
+        showToast(`Adjusted ${info.wallet.name} by ${formatMoneyIn(diff, info.currency, true)}.`);
         return;
       }
 
@@ -3835,11 +4513,211 @@
       }
     });
 
+    // Wave 4: Voice Quick-Log, Period/Payday, FX, Assets, Debts, Payoff, Zakat & Bulk Actions
+    document.getElementById('voice-quicklog-btn')?.addEventListener('click', startVoiceQuickLog);
+
+    document.getElementById('custom-range-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const s = document.getElementById('range-start-input').value;
+      const en = document.getElementById('range-end-input').value;
+      if (!s || !en || s > en) {
+        showToast('Start date must be before or equal to End date.');
+        return;
+      }
+      customRangeStart = s;
+      customRangeEnd = en;
+      periodMode = 'custom';
+      closeModal('period-modal');
+      renderAll();
+    });
+
+    document.getElementById('payday-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dayNum = Math.min(28, Math.max(1, parseInt(document.getElementById('payday-start-input').value, 10) || 1));
+      state.paydayStartDay = dayNum;
+      periodMode = 'month';
+      if (selectedMonth === 'ALL') selectedMonth = todayISO().slice(0, 7);
+      saveState(false);
+      closeModal('period-modal');
+      renderAll();
+      showToast(dayNum === 1 ? 'Calendar month cycle restored (1st–31st).' : `Payday cycle set to start on day ${dayNum}.`);
+    });
+
+    document.getElementById('open-fx-modal-btn')?.addEventListener('click', openFxModal);
+    document.getElementById('fx-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      ['USD', 'EUR', 'GBP', 'AED', 'INR'].forEach((code) => {
+        const v = parseFloat(document.getElementById(`fx-${code}`).value);
+        if (v > 0) state.fxRates[code] = v;
+      });
+      state.fxRates.PKR = 1;
+      saveState(false);
+      closeModal('fx-modal');
+      renderAll();
+      showToast('Exchange rates updated.');
+    });
+
+    document.getElementById('open-asset-modal-btn')?.addEventListener('click', () => openAssetModal());
+    document.getElementById('asset-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('asset-id').value;
+      const name = document.getElementById('asset-name').value.trim();
+      const kind = document.getElementById('asset-kind').value;
+      const value = parseFloat(document.getElementById('asset-value').value) || 0;
+      const zakatEligible = !!document.getElementById('asset-zakat').checked;
+      if (!name) return;
+      if (id) {
+        const a = state.assets.find((x) => x.id === id);
+        if (a) Object.assign(a, { name, kind, value, zakatEligible });
+        showToast('Asset updated.');
+      } else {
+        state.assets.push({ id: uid(), name, kind, value, zakatEligible });
+        showToast('Asset added.');
+      }
+      saveState();
+      closeModal('asset-modal');
+      renderAll();
+    });
+    document.getElementById('asset-delete-btn')?.addEventListener('click', () => {
+      const id = document.getElementById('asset-id').value;
+      state.assets = state.assets.filter((x) => x.id !== id);
+      saveState();
+      closeModal('asset-modal');
+      renderAll();
+      showToast('Asset removed.');
+    });
+
+    document.getElementById('open-debt-modal-btn')?.addEventListener('click', () => openDebtModal());
+    document.getElementById('debt-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('debt-id').value;
+      const name = document.getElementById('debt-name').value.trim();
+      const balance = parseFloat(document.getElementById('debt-balance').value) || 0;
+      const apr = parseFloat(document.getElementById('debt-apr').value) || 0;
+      const minPayment = parseFloat(document.getElementById('debt-min').value) || 1;
+      if (!name || balance <= 0) return;
+      if (id) {
+        const d = state.debts.find((x) => x.id === id);
+        if (d) Object.assign(d, { name, balance, apr, minPayment });
+        showToast('Debt updated.');
+      } else {
+        state.debts.push({ id: uid(), name, balance, apr, minPayment });
+        showToast('Debt added.');
+      }
+      saveState();
+      closeModal('debt-modal');
+      renderAll();
+    });
+    document.getElementById('debt-delete-btn')?.addEventListener('click', () => {
+      const id = document.getElementById('debt-id').value;
+      state.debts = state.debts.filter((x) => x.id !== id);
+      saveState();
+      closeModal('debt-modal');
+      renderAll();
+      showToast('Debt removed.');
+    });
+
+    document.getElementById('open-payoff-modal-btn')?.addEventListener('click', openPayoffModal);
+    document.getElementById('payoff-extra-input')?.addEventListener('input', renderPayoffComparison);
+
+    document.getElementById('open-zakat-modal-btn')?.addEventListener('click', openZakatModal);
+    document.getElementById('zakat-nisab-input')?.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      if (!Number.isNaN(v) && v >= 0) {
+        state.zakatNisab = v;
+        saveState(false);
+      }
+      renderZakatEstimator();
+    });
+
+    // Needs Review & Bulk Ledger Actions
+    document.getElementById('tx-review-filter-btn')?.addEventListener('click', () => {
+      txReviewOnly = !txReviewOnly;
+      renderTransactionsTab(getPeriodTransactions());
+    });
+    document.getElementById('tx-bulk-toggle-btn')?.addEventListener('click', () => {
+      txBulkMode = !txBulkMode;
+      if (!txBulkMode) txBulkSelected.clear();
+      renderTransactionsTab(getPeriodTransactions());
+    });
+    document.getElementById('tx-bulk-cancel-btn')?.addEventListener('click', () => {
+      txBulkMode = false;
+      txBulkSelected.clear();
+      renderTransactionsTab(getPeriodTransactions());
+    });
+    document.getElementById('tx-bulk-select-all-btn')?.addEventListener('click', () => {
+      const allSelected = lastFilteredTxIds.length > 0 && lastFilteredTxIds.every((id) => txBulkSelected.has(id));
+      if (allSelected) txBulkSelected.clear();
+      else lastFilteredTxIds.forEach((id) => txBulkSelected.add(id));
+      renderTransactionsTab(getPeriodTransactions());
+    });
+    document.getElementById('tx-bulk-apply-cat-btn')?.addEventListener('click', () => {
+      if (!txBulkSelected.size) { showToast('Select at least one entry first.'); return; }
+      const newCat = document.getElementById('tx-bulk-cat-select').value;
+      let count = 0;
+      state.transactions.forEach((t) => {
+        if (txBulkSelected.has(t.id) && t.type !== 'transfer') {
+          t.category = newCat;
+          delete t.splits;
+          count++;
+        }
+      });
+      saveState();
+      renderAll();
+      showToast(`Updated category to "${newCat}" on ${count} entries.`);
+    });
+    document.getElementById('tx-bulk-apply-tag-btn')?.addEventListener('click', () => {
+      if (!txBulkSelected.size) { showToast('Select at least one entry first.'); return; }
+      const rawTag = document.getElementById('tx-bulk-tag-input').value;
+      const newTags = parseTags(rawTag);
+      if (!newTags.length) { showToast('Enter a tag first, e.g. #work.'); return; }
+      let count = 0;
+      state.transactions.forEach((t) => {
+        if (txBulkSelected.has(t.id)) {
+          t.tags = parseTags([...(t.tags || []), ...newTags]);
+          count++;
+        }
+      });
+      document.getElementById('tx-bulk-tag-input').value = '';
+      saveState();
+      renderAll();
+      showToast(`Added ${newTags.map((x) => '#' + x).join(' ')} to ${count} entries.`);
+    });
+    document.getElementById('tx-bulk-approve-btn')?.addEventListener('click', () => {
+      if (!txBulkSelected.size) { showToast('Select entries to approve.'); return; }
+      let count = 0;
+      state.transactions.forEach((t) => {
+        if (txBulkSelected.has(t.id) && t.needsReview) {
+          delete t.needsReview;
+          count++;
+        }
+      });
+      txBulkSelected.clear();
+      saveState();
+      renderAll();
+      showToast(`Approved ${count} reviewed entr${count === 1 ? 'y' : 'ies'}.`);
+    });
+    document.getElementById('tx-bulk-delete-btn')?.addEventListener('click', () => {
+      if (!txBulkSelected.size) { showToast('Select entries to delete.'); return; }
+      const ids = new Set(txBulkSelected);
+      const removed = state.transactions.filter((t) => ids.has(t.id));
+      state.transactions = state.transactions.filter((t) => !ids.has(t.id));
+      txBulkSelected.clear();
+      txBulkMode = false;
+      saveState();
+      renderAll();
+      showToast(`Deleted ${removed.length} entries.`, () => {
+        state.transactions.push(...removed);
+        saveState();
+        renderAll();
+      });
+    });
+
     // Wave 3: 30-Day Forecast Mode Toggle
     document.getElementById('forecast-mode-btn')?.addEventListener('click', () => {
       forecastIncludeAvgSpend = !forecastIncludeAvgSpend;
       const walletMap = computeWalletBalances();
-      const totalBalance = Object.values(walletMap).reduce((s, x) => s + x.balance, 0);
+      const totalBalance = Object.values(walletMap).reduce((s, x) => s + x.balancePrimary, 0);
       renderCashflowForecast(totalBalance);
     });
 
@@ -3917,6 +4795,7 @@
           category: e.category,
           note: e.note,
           tags: [...(e.tags || ['sms'])],
+          needsReview: true,
         }));
       if (!toImport.length) return;
       const addedIds = new Set(toImport.map((x) => x.id));
@@ -3924,7 +4803,7 @@
       saveState();
       closeModal('sms-modal');
       renderAll();
-      showToast(`Imported ${toImport.length} SMS alert${toImport.length === 1 ? '' : 's'}!`, () => {
+      showToast(`Imported ${toImport.length} SMS alert${toImport.length === 1 ? '' : 's'} (flagged Needs Review)!`, () => {
         state.transactions = state.transactions.filter((t) => !addedIds.has(t.id));
         saveState();
         renderAll();

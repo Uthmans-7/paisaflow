@@ -1952,6 +1952,88 @@ kbd {
   color: var(--text-muted);
 }
 
+/* Wave 4: Bulk Edit Bar, Needs Review, Voice Pulse, Balance Sheet & Payoff Cards */
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--in-soft);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+.input-compact {
+  padding: 5px 8px;
+  font-size: 12px;
+  width: 96px;
+}
+
+.tx-bulk-check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.review-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.approve-btn {
+  border: 1px solid var(--in);
+  background: var(--in-soft);
+  color: var(--in);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.voice-listening {
+  background: var(--out-soft) !important;
+  border-color: var(--out) !important;
+  color: var(--out) !important;
+  animation: pulseVoice 1.1s infinite ease-in-out;
+}
+
+@keyframes pulseVoice {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.payoff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.payoff-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.payoff-card.winner {
+  border-color: var(--in);
+  background: var(--in-soft);
+}
+
 /* Print / Save as PDF clean statement layout */
 @media print {
   body {
