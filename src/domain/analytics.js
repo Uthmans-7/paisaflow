@@ -4,7 +4,13 @@
  * duplicate charge detector, and Monthly Executive Report data aggregator.
  */
 
-import { getActiveDateRange, getMonthCycleBounds, shiftMonth, todayISO } from './dates.js';
+import {
+  daysBetween,
+  getActiveDateRange,
+  getMonthCycleBounds,
+  shiftMonth,
+  todayISO,
+} from './dates.js';
 import { iouRemaining } from './khata.js';
 import { computeWalletBalances, getPeriodTransactions, groupByCategory } from './ledger.js';
 import { txAmountPrimary, txCategorySlices } from './money.js';
@@ -124,16 +130,17 @@ export function buildMonthlyReportData(state, periodOpts) {
   let daysSpan = 30;
   let noSpendDays = 0;
   if (!isAll) {
-    const [y, m] = targetYm.split('-').map(Number);
-    const totalD = new Date(y, m, 0).getDate();
+    const start = activeRange.start || '';
+    const end = activeRange.end || '';
     const todayStr = todayISO(now);
-    const isCur = targetYm === todayStr.slice(0, 7);
-    daysSpan = isCur ? Math.max(1, now.getDate()) : totalD;
-    const spendDates = new Set(curTxs.filter((t) => t.type === 'expense').map((t) => t.date));
-    for (let d = 1; d <= daysSpan; d++) {
-      const iso = `${targetYm}-${String(d).padStart(2, '0')}`;
-      if (!spendDates.has(iso)) noSpendDays += 1;
-    }
+    const isCur = todayStr >= start && todayStr <= end;
+    daysSpan = daysBetween(start, isCur ? todayStr : end) + 1;
+    const spendDates = new Set(
+      curTxs
+        .filter((t) => t.type === 'expense' && (!isCur || t.date <= todayStr))
+        .map((t) => t.date)
+    );
+    noSpendDays = daysSpan - spendDates.size;
   }
 
   const walletMap = computeWalletBalances(state);

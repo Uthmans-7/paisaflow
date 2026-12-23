@@ -3,7 +3,7 @@
  * Pure rollover budget, subscription monthly-equivalent burn, and due-bill helpers.
  */
 
-import { getMonthCycleBounds, shiftMonth, todayISO } from './dates.js';
+import { cycleMonthFor, getMonthCycleBounds, shiftMonth, todayISO } from './dates.js';
 import { convertCurrency, getWalletCurrency, txCategorySlices } from './money.js';
 
 /**
@@ -20,36 +20,80 @@ export function getBudgetCfg(raw) {
 }
 
 /**
+ * One payment of a recurring bill, in the main currency.
+ * @param {any} state
+ * @param {any} bill
+ * @returns {number}
+ */
+export function billAmountPrimary(state, bill) {
+  return convertCurrency(
+    Number(bill.amount) || 0,
+    getWalletCurrency(state, bill.walletId),
+    state?.currency || 'PKR',
+    state?.fxRates
+  );
+}
+
+/**
+ * Month (1 to 12) that a quarterly or yearly bill falls in. Bills saved before this field
+ * existed use the month they were added.
+ * @param {any} bill
+ * @returns {number} 0 if unknown
+ */
+export function getBillDueMonth(bill) {
+  const saved = Number(bill.dueMonth);
+  if (saved >= 1 && saved <= 12) return saved;
+  const from = bill.priceHistory?.[0]?.date || bill.lastLoggedMonth || '';
+  return Number(String(from).slice(5, 7)) || 0;
+}
+
+/**
+ * True if a bill has a payment in the given month.
+ * @param {any} bill
+ * @param {string} ym
+ * @returns {boolean}
+ */
+export function isBillDueInMonth(bill, ym) {
+  const step = bill.cycle === 'yearly' ? 12 : bill.cycle === 'quarterly' ? 3 : 1;
+  const dueMonth = getBillDueMonth(bill);
+  if (step === 1 || !dueMonth) return true;
+  return (Number(ym.slice(5, 7)) - dueMonth + 12) % step === 0;
+}
+
+/**
+ * Next due date of a bill, today included.
+ * @param {any} bill
+ * @param {Date} [now]
+ * @returns {{ date: string, inDays: number }}
+ */
+export function getNextBillDue(bill, now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (let i = 0; ; i++) {
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + i + 1, 0).getDate();
+    const due = new Date(
+      now.getFullYear(),
+      now.getMonth() + i,
+      Math.min(Number(bill.dueDay) || 1, lastDay)
+    );
+    const date = todayISO(due);
+    if (due >= today && isBillDueInMonth(bill, date.slice(0, 7))) {
+      return { date, inDays: Math.round((due.getTime() - today.getTime()) / 86400000) };
+    }
+  }
+}
+
+/**
  * Monthly equivalent amount of a recurring bill/subscription in primary currency.
  * @param {any} state
  * @param {any} bill
  * @returns {number}
  */
 export function billMonthlyEquivalent(state, bill) {
-  const amt = convertCurrency(
-    Number(bill.amount) || 0,
-    getWalletCurrency(state, bill.walletId),
-    state?.currency || 'PKR',
-    state?.fxRates
-  );
+  const amt = billAmountPrimary(state, bill);
   if (bill.cycle === 'weekly') return (amt * 52) / 12;
   if (bill.cycle === 'quarterly') return amt / 3;
   if (bill.cycle === 'yearly') return amt / 12;
   return amt;
-}
-
-/**
- * Calendar days remaining until a bill's next due day.
- * @param {number} dueDay
- * @param {Date} [now]
- * @returns {number}
- */
-export function daysUntilNextDue(dueDay, now = new Date()) {
-  const todayD = now.getDate();
-  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const target = Math.min(Number(dueDay) || 1, dim);
-  if (target >= todayD) return target - todayD;
-  return dim - todayD + target;
 }
 
 /**
@@ -62,7 +106,7 @@ export function getDueRecurringBills(state, now = new Date()) {
   const curYm = todayISO(now).slice(0, 7);
   const todayDom = now.getDate();
   return (state.bills || []).filter((b) => {
-    if (b.lastLoggedMonth === curYm) return false;
+    if (b.lastLoggedMonth === curYm || !isBillDueInMonth(b, curYm)) return false;
     const due = Math.min(Number(b.dueDay) || 1, 28);
     return due <= todayDom + 3;
   });
@@ -88,8 +132,9 @@ export function computeBudgetUsage(state, periodTxs, selectedMonth) {
 
   /** @type {Record<string, number>} */
   const prevOutByCat = {};
-  const anchorYm = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : selectedMonth;
-  const prevBounds = getMonthCycleBounds(shiftMonth(anchorYm, -1), state.paydayStartDay || 1);
+  const payday = state.paydayStartDay || 1;
+  const anchorYm = selectedMonth === 'ALL' ? cycleMonthFor(todayISO(), payday) : selectedMonth;
+  const prevBounds = getMonthCycleBounds(shiftMonth(anchorYm, -1), payday);
   (state.transactions || [])
     .filter(
       (t) =>

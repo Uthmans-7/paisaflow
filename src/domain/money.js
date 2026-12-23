@@ -23,6 +23,64 @@ export function convertCurrency(amount, fromCur, toCur, fxRates = DEFAULT_FX_RAT
 }
 
 /**
+ * Convert an amount for storage, dropping float noise so switching there and back is exact.
+ * @param {any} amount
+ * @param {string} fromCur
+ * @param {string} toCur
+ * @param {Record<string, number>} [fxRates]
+ * @returns {number}
+ */
+function convertStored(amount, fromCur, toCur, fxRates) {
+  const val = convertCurrency(Number(amount) || 0, fromCur, toCur, fxRates);
+  const rounded = roundMoney(val);
+  return Math.abs(rounded - val) < 1e-6 ? rounded : val;
+}
+
+/**
+ * Round to two decimals, for form fields and new entries.
+ * @param {any} amount
+ * @returns {number}
+ */
+export function roundMoney(amount) {
+  return Math.round((Number(amount) || 0) * 100) / 100;
+}
+
+/**
+ * Change the main currency. Budgets, goals, assets, debts, khata and nisab are kept in the main
+ * currency, so convert them. Wallets, entries and bills keep their own currency.
+ * @param {any} state mutated in place
+ * @param {string} toCur
+ */
+export function switchPrimaryCurrency(state, toCur) {
+  const fromCur = state.currency || 'PKR';
+  if (fromCur === toCur) return;
+  /** @param {any} item @param {string[]} keys */
+  const convert = (item, keys) => {
+    for (const key of keys) {
+      if (item[key] !== undefined && item[key] !== null) {
+        item[key] = convertStored(item[key], fromCur, toCur, state.fxRates);
+      }
+    }
+  };
+  // A wallet with no currency of its own follows the main one, so pin it first
+  (state.wallets || []).forEach((w) => (w.currency = w.currency || fromCur));
+  Object.entries(state.budgets || {}).forEach(([category, cfg]) => {
+    if (typeof cfg === 'number') {
+      state.budgets[category] = convertStored(cfg, fromCur, toCur, state.fxRates);
+    } else convert(cfg, ['limit']);
+  });
+  (state.goals || []).forEach((g) => convert(g, ['target', 'saved']));
+  (state.assets || []).forEach((a) => convert(a, ['value']));
+  (state.debts || []).forEach((d) => convert(d, ['balance', 'minPayment']));
+  (state.ious || []).forEach((x) => {
+    convert(x, ['amount', 'paidAmount']);
+    (x.payments || []).forEach((p) => convert(p, ['amount']));
+  });
+  convert(state, ['zakatNisab']);
+  state.currency = toCur;
+}
+
+/**
  * Look up a wallet's currency code, falling back to state primary currency.
  * @param {any} state
  * @param {string} walletId

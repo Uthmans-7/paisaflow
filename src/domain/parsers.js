@@ -10,7 +10,7 @@
 import { KEYWORD_HINTS } from '../config/constants.js';
 import { todayISO, uid } from './dates.js';
 import { getCategories } from './ledger.js';
-import { parseTags } from './money.js';
+import { convertCurrency, formatMoneyIn, getWalletCurrency, parseTags } from './money.js';
 
 /**
  * Predict category and wallet from a note using Rules > Past History > Built-in Keyword Hints.
@@ -158,12 +158,17 @@ export function parseQuickLog(state, raw) {
     })
     .trim();
 
-  const amtRegex = /(?:^|\s)(\d[\d,]*(?:\.\d+)?)(k)?(?=\s|$)/i;
-  const m = work.match(amtRegex);
-  if (!m) return null;
-  const baseNum = parseFloat(m[1].replace(/,/g, ''));
-  if (!baseNum || baseNum <= 0) return null;
-  const amount = m[2] ? baseNum * 1000 : baseNum;
+  // "2 burgers 500": a number marked as money (Rs, k, /-) wins, otherwise the largest one
+  const amtRegex =
+    /(?:^|\s)((?:rs\.?|pkr)\s*)?(\d[\d,]*(?:\.\d+)?)(k)?(\s*(?:rs\.?|pkr|rupees|\/-))?(?=\s|$)/gi;
+  const numbers = [...work.matchAll(amtRegex)].map((m) => ({
+    m,
+    amount: parseFloat(m[2].replace(/,/g, '')) * (m[3] ? 1000 : 1),
+    marked: !!(m[1] || m[3] || m[4]),
+  }));
+  numbers.sort((a, b) => Number(b.marked) - Number(a.marked) || b.amount - a.amount);
+  if (!numbers.length || !(numbers[0].amount > 0)) return null;
+  const { m, amount } = numbers[0];
   work = (work.slice(0, m.index) + ' ' + work.slice((m.index || 0) + m[0].length))
     .replace(/\s+/g, ' ')
     .trim();
@@ -270,6 +275,63 @@ export function parseCSV(text) {
 }
 
 /**
+ * Read a statement amount such as "Rs. 1,500", "(1,500.00)", "1,500-" or "1,500 DR".
+ * @param {any} raw
+ * @returns {number} negative for money out, NaN if there is no amount
+ */
+export function parseCSVAmount(raw) {
+  const s = String(raw ?? '').trim();
+  if (/\d\s*[-/]\s*\d/.test(s)) return NaN; // a date
+  const bare = s.replace(/[A-Za-z]+\.?/g, ' '); // "Rs." must not leave its dot behind
+  const m = bare.match(/\d[\d,]*(?:\.\d+)?|\.\d+/);
+  if (!m) return NaN;
+  const value = parseFloat(m[0].replace(/,/g, ''));
+  const before = bare.slice(0, m.index);
+  const after = bare.slice((m.index || 0) + m[0].length);
+  const isOut = /[-−(]/.test(before) || /^\s*[-−]/.test(after) || /\bdr\b/i.test(s);
+  return isOut ? -value : value;
+}
+
+/**
+ * Guess which CSV column holds what from the header names. -1 means none.
+ * @param {string[]} headers
+ * @returns {{ date: number, note: number, amount: number, credit: number, type: number, category: number }}
+ */
+export function guessCSVColumns(headers) {
+  /**
+   * @param {RegExp[]} wanted tried in order, so a clear name beats a vague one
+   * @param {RegExp} [never]
+   */
+  const find = (wanted, never) => {
+    for (const re of wanted) {
+      const i = headers.findIndex((h) => re.test(h || '') && !never?.test(h || ''));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const date = find([/date/i, /time|day/i]);
+  const note = find([/note|desc|narr|memo|merchant|detail|particular/i]);
+  const amount = find(
+    [/amount|debit|withdraw|paid out|money out/i, /\bout|value/i],
+    /date|time|balance|card/i
+  );
+  return {
+    date: Math.max(0, date),
+    note: Math.max(0, note),
+    amount:
+      amount >= 0
+        ? amount
+        : Math.max(
+            0,
+            headers.findIndex((_, i) => i !== date && i !== note)
+          ),
+    credit: find([/credit|deposit|inflow|paid in|money in/i], /date|balance|card|debit/i),
+    type: find([/^type$|dr\/cr|direction/i]),
+    category: find([/cat|group/i]),
+  };
+}
+
+/**
  * Normalize YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY, or natural dates into ISO YYYY-MM-DD.
  * @param {string} raw
  * @returns {string}
@@ -295,8 +357,123 @@ export function normalizeCSVDate(raw) {
   return todayISO();
 }
 
+/** @type {Record<string, string>} */
+const CURRENCY_TOKENS = {
+  $: 'USD',
+  US$: 'USD',
+  '€': 'EUR',
+  '£': 'GBP',
+  '₹': 'INR',
+  RS: 'PKR',
+  RUPEES: 'PKR',
+};
+const CUR = 'PKR|Rs|rupees|USD|EUR|GBP|AED|INR|US\\$|\\$|€|£|₹';
+const NUM = '\\d[\\d,]*(?:\\.\\d{1,2})?';
+const BALANCE_WORDS = '(?:avl|avail|available|bal|balance|limit|remaining)';
+
 /**
- * Parse a single Pakistani bank or mobile wallet SMS alert.
+ * Find every amount with a currency in a message, marking the ones that are a balance or limit.
+ * @param {string} text
+ * @returns {Array<{ amount: number, currency: string, index: number, isBalance: boolean }>}
+ */
+function findMoney(text) {
+  // "PKR 500" or "500 PKR", but never the reference number in "TID 894120 Rs. 500"
+  const re = new RegExp(
+    `(^|[^A-Za-z])(${CUR})[\\s.:]*(${NUM})|(${NUM})\\s*(${CUR})(?![A-Za-z]|[\\s.:]*\\d)`,
+    'gi'
+  );
+  const labelBefore = new RegExp(
+    `\\b${BALANCE_WORDS}\\b(?:\\W|\\b(?:is|now|was|in|of|your|new|account|wallet|card|a\\/c|ac|ending|after|this|transaction|[x*]*\\d+)\\b)*$`,
+    'i'
+  );
+  const labelAfter = new RegExp(
+    `^\\s+(?:is\\s+)?(?:your\\s+)?(?:remaining|available|current)?\\s*${BALANCE_WORDS}\\b(?!\\W*\\d)`,
+    'i'
+  );
+  const found = [];
+  let prevEnd = 0;
+  for (const m of text.matchAll(re)) {
+    const index = (m.index || 0) + (m[1] || '').length;
+    const end = (m.index || 0) + m[0].length;
+    const token = (m[2] || m[5]).toUpperCase();
+    const amount = parseFloat((m[3] || m[4]).replace(/,/g, ''));
+    const rest = text.slice(end);
+    const isLast = rest.search(re) === -1;
+    const trailing =
+      rest.match(/^\s+(?:is\s+)?(?:available|remaining)\s*[.;]/i) ||
+      (isLast ? rest.match(labelAfter) : null);
+    found.push({
+      amount,
+      currency: CURRENCY_TOKENS[token] || token,
+      index,
+      isBalance: labelBefore.test(text.slice(prevEnd, index)) || !!trailing,
+    });
+    prevEnd = end + (trailing ? trailing[0].length : 0); // a label belongs to one amount only
+  }
+  return found.filter((x) => x.amount > 0);
+}
+
+/**
+ * True for messages that move no money: OTP codes, declined payments and due reminders.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isNotATransaction(text) {
+  // Real alerts often end with "Never share your OTP"
+  const body = text.replace(/\b(?:never|not|don'?t)\s+(?:ever\s+)?share\b[^.!]*/gi, '');
+  if (/\b(?:otp|one[- ]time (?:password|pin|passcode|code)|verification code)\b/i.test(body)) {
+    return true;
+  }
+  if (/\b(?:refund(?:ed)?|revers(?:ed|al))\b/i.test(body)) return false;
+  if (
+    /\b(?:declined|failed|unsuccessful|rejected|cancell?ed|insufficient (?:funds|balance)|(?:not|n't) (?:be )?(?:processed|completed|successful))\b/i.test(
+      body
+    )
+  ) {
+    return true;
+  }
+  return (
+    /\b(?:is due|due (?:on|date|by)|payable by|payment request|requested|is requesting)\b/i.test(
+      body
+    ) && !/\b(?:debited|credited|received|paid|spent|sent|deducted|withdrawn|charged)\b/i.test(body)
+  );
+}
+
+/**
+ * True when the message says money came in. The first clear verb decides, so
+ * "PKR 500 received from Ali, sent via Raast" is income.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isIncomingSMS(text) {
+  if (/\breceived your (?:\w+ )?payment\b|\byour (?:\w+ )?payment\b.*\breceived\b/i.test(text)) {
+    return false; // a shop or biller confirming what the person paid
+  }
+  const credit = text.search(
+    /\b(?:received|credited|deposited|cashback|refund(?:ed)?|revers(?:ed|al)|salary|incoming|added to your|sent you|(?:transferred|sent) to (?:you\b|your (?:\w+ ){0,3}(?:account|a\/c|wallet)))/i
+  );
+  const debit = text.search(
+    /\b(?:debited|spent|paid|sent|transferred|withdrawn|withdrawal|deducted|charged|purchase)\b/i
+  );
+  if (credit >= 0 && debit >= 0) return credit <= debit;
+  return credit >= 0 || (debit < 0 && /\bcredit of\b|\bcr\b/i.test(text));
+}
+
+/**
+ * Value of a parsed alert in a wallet's own currency, using the saved exchange rates.
+ * @param {any} state
+ * @param {{ smsAmount: number, smsCurrency: string }} entry
+ * @param {string} walletId
+ * @returns {number}
+ */
+export function smsAmountInWallet(state, { smsAmount, smsCurrency }, walletId) {
+  const walletCur = getWalletCurrency(state, walletId);
+  const amount = convertCurrency(smsAmount, smsCurrency, walletCur, state.fxRates);
+  return walletCur === smsCurrency ? amount : Math.round(amount * 100) / 100;
+}
+
+/**
+ * Parse a single Pakistani bank or mobile wallet SMS alert. Returns null if it moves no money.
  * @param {any} state
  * @param {string} rawMsg
  * @param {string} [fallbackWalletId]
@@ -308,27 +485,12 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     .trim();
   if (text.length < 8) return null;
 
-  const amtMatch =
-    text.match(/(?:PKR|Rs\.?|USD|\$|EUR|€|GBP|£|AED|INR|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i) ||
-    text.match(/([0-9][0-9,]*(?:\.\d{1,2})?)\s*(?:PKR|Rs\.?|rupees)/i);
-  if (!amtMatch) return null;
-  const amount = parseFloat(amtMatch[1].replace(/,/g, ''));
-  if (!amount || amount <= 0) return null;
+  if (isNotATransaction(text)) return null;
+  const money = findMoney(text);
+  if (money.every((x) => x.isBalance)) return null;
+  const main = money.find((x) => !x.isBalance) || money[0];
 
-  const creditRe =
-    /\b(received|credited|deposited|credit of|cashback|refund|salary|incoming|added to your|transferred to your|cr\b)/i;
-  const debitRe =
-    /\b(debited|spent|paid|sent|transferred|withdrawn|withdrawal|purchase|deducted|charged|bill payment|debit of|payment of|dr\b)/i;
-  /** @type {'expense' | 'income'} */
-  let type = 'expense';
-  if (
-    creditRe.test(text) &&
-    !/\b(sent|paid|debited|spent|withdrawn|deducted|charged)\b/i.test(text)
-  ) {
-    type = 'income';
-  } else if (creditRe.test(text) && !debitRe.test(text)) {
-    type = 'income';
-  }
+  const type = isIncomingSMS(text) ? 'income' : 'expense';
 
   let date = todayISO();
   const dm1 = text.match(/\b(\d{4}[-/]\d{1,2}[-/]\d{1,2})\b/);
@@ -346,6 +508,18 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
   }
 
   let walletId = fallbackWalletId || state.wallets[0]?.id;
+  // India also writes "Rs."
+  const smsCurrency =
+    main.currency === 'PKR' &&
+    /\brs\b/i.test(text) &&
+    getWalletCurrency(state, walletId) === 'INR' &&
+    !/\bpkr\b/i.test(text)
+      ? 'INR'
+      : main.currency;
+  if (getWalletCurrency(state, walletId) !== smsCurrency) {
+    walletId =
+      state.wallets.find((w) => getWalletCurrency(state, w.id) === smsCurrency)?.id || walletId;
+  }
   const lower = text.toLowerCase();
   const brandHints = [
     'sadapay',
@@ -401,6 +575,12 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
   }
   note = note.charAt(0).toUpperCase() + note.slice(1);
 
+  const smsEntry = { smsAmount: main.amount, smsCurrency };
+  const amount = smsAmountInWallet(state, smsEntry, walletId || '');
+  if (getWalletCurrency(state, walletId || '') !== smsCurrency) {
+    note += ` (${formatMoneyIn(main.amount, smsCurrency)})`;
+  }
+
   const learned = learnFromNote(state, `${note} ${text}`, type);
   const cats = getCategories(state, type);
   const category =
@@ -418,6 +598,7 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     isDup,
     type,
     amount,
+    ...smsEntry,
     date,
     walletId,
     category,
@@ -428,13 +609,11 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
 }
 
 /**
- * Parse a multi-alert pasted block of bank/wallet SMS messages.
- * @param {any} state
+ * Split a pasted block into single messages: blank lines first, then one per line.
  * @param {string} rawText
- * @param {string} [fallbackWalletId]
- * @returns {any[]}
+ * @returns {string[]}
  */
-export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
+export function splitSMSBlock(rawText) {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return [];
   let chunks = trimmed
@@ -451,5 +630,18 @@ export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
     );
     if (amtLines.length >= 2) chunks = lines;
   }
-  return chunks.map((c) => parseSingleBankSMS(state, c, fallbackWalletId)).filter(Boolean);
+  return chunks;
+}
+
+/**
+ * Parse a multi-alert pasted block of bank/wallet SMS messages.
+ * @param {any} state
+ * @param {string} rawText
+ * @param {string} [fallbackWalletId]
+ * @returns {any[]}
+ */
+export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
+  return splitSMSBlock(rawText)
+    .map((c) => parseSingleBankSMS(state, c, fallbackWalletId))
+    .filter(Boolean);
 }

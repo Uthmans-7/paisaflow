@@ -732,6 +732,28 @@
     </div>
   </div>
 
+  <!-- MODAL: MOVE A WALLET'S MONEY BEFORE DELETING IT -->
+  <div id="wallet-move-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wallet-move-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="wallet-move-title">Delete Wallet</h2>
+        <button class="icon-btn close-modal" data-close="wallet-move-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="wallet-move-form" class="form-stack">
+        <p id="wallet-move-text" class="panel-desc"></p>
+        <label class="field">
+          <span>Move To</span>
+          <select id="wallet-move-target" class="select" required></select>
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="wallet-move-modal" type="button">Cancel</button>
+          <button class="btn-danger" type="submit">Move and Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: SET BUDGET -->
   <div id="budget-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
     <div class="modal-card">
@@ -746,7 +768,7 @@
         </label>
         <label class="field">
           <span>Monthly Limit</span>
-          <input id="budget-limit" class="input input-lg" type="number" inputmode="decimal" step="1" min="1" placeholder="15000" required />
+          <input id="budget-limit" class="input input-lg" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="15000" required />
         </label>
         <label class="checkbox-label">
           <input id="budget-rollover" type="checkbox" />
@@ -802,6 +824,23 @@
             <input id="bill-day" class="input" type="number" inputmode="numeric" min="1" max="31" value="5" required />
           </label>
         </div>
+        <label id="bill-month-field" class="field hidden">
+          <span>Due Month (quarterly bills repeat every 3 months from it)</span>
+          <select id="bill-month" class="select">
+            <option value="1">January</option>
+            <option value="2">February</option>
+            <option value="3">March</option>
+            <option value="4">April</option>
+            <option value="5">May</option>
+            <option value="6">June</option>
+            <option value="7">July</option>
+            <option value="8">August</option>
+            <option value="9">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </label>
         <div class="form-row">
           <label class="field">
             <span>Default Wallet</span>
@@ -925,7 +964,7 @@
           </label>
           <label class="field">
             <span>Current Value (in primary currency)</span>
-            <input id="asset-value" class="input" type="number" inputmode="decimal" step="1" min="0" required />
+            <input id="asset-value" class="input" type="number" inputmode="decimal" step="0.01" min="0" required />
           </label>
         </div>
         <label class="checkbox-label">
@@ -958,7 +997,7 @@
         <div class="form-row">
           <label class="field">
             <span>Remaining Balance</span>
-            <input id="debt-balance" class="input" type="number" inputmode="decimal" step="1" min="1" required />
+            <input id="debt-balance" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required />
           </label>
           <label class="field">
             <span>Annual Interest (APR %, 0 if Islamic/0%)</span>
@@ -967,7 +1006,7 @@
         </div>
         <label class="field">
           <span>Monthly Payment / Minimum Due</span>
-          <input id="debt-min" class="input" type="number" inputmode="decimal" step="1" min="1" required />
+          <input id="debt-min" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required />
         </label>
         <div class="modal-footer">
           <button id="debt-delete-btn" class="btn-danger hidden" type="button">Delete</button>
@@ -1011,7 +1050,7 @@
         <p class="panel-desc">Automatically sums your Liquid Wallets + Zakat-Eligible Assets + Money Owed to You, minus Debts &amp; Payable IOUs.</p>
         <label class="field">
           <span>Nisab Threshold (editable — e.g. 52.5 Tola Silver value)</span>
-          <input id="zakat-nisab-input" class="input" type="number" inputmode="decimal" step="1000" min="0" value="180000" />
+          <input id="zakat-nisab-input" class="input" type="number" inputmode="decimal" step="any" min="0" value="180000" />
         </label>
         <div id="zakat-results" class="form-stack"></div>
         <div class="modal-footer">
@@ -1189,11 +1228,11 @@
         <div class="form-row">
           <label class="field">
             <span>Target Amount</span>
-            <input id="goal-target" class="input" type="number" inputmode="decimal" step="1" min="1" required placeholder="150000" />
+            <input id="goal-target" class="input" type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="150000" />
           </label>
           <label class="field">
             <span>Saved So Far</span>
-            <input id="goal-saved" class="input" type="number" inputmode="decimal" step="1" min="0" value="0" required />
+            <input id="goal-saved" class="input" type="number" inputmode="decimal" step="0.01" min="0" value="0" required />
           </label>
         </div>
         <label class="field">
@@ -1225,8 +1264,12 @@
           <input id="goal-contrib-amount" class="input input-lg" type="number" inputmode="decimal" step="0.01" min="0.01" required />
         </label>
         <label class="field">
-          <span>Move From Wallet (optional transfer to Savings)</span>
+          <span>Move From Wallet (optional)</span>
           <select id="goal-contrib-wallet" class="select"></select>
+        </label>
+        <label id="goal-target-field" class="field hidden">
+          <span>Move To</span>
+          <select id="goal-contrib-target" class="select"></select>
         </label>
         <div class="modal-footer">
           <div class="spacer"></div>

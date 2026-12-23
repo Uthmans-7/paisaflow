@@ -6,7 +6,7 @@
  */
 
 import { CURRENCIES } from '../../config/constants.js';
-import { monthKeyFromDate, todayISO, uid } from '../../domain/dates.js';
+import { todayISO, uid } from '../../domain/dates.js';
 import { getAllTags, getCategories } from '../../domain/ledger.js';
 import {
   convertCurrency,
@@ -620,7 +620,7 @@ export function bindTxModalEvents({ openCategoryModal }) {
     } else {
       store.state.transactions.push(payload);
       if (store.ui.periodMode === 'month' && store.ui.selectedMonth !== 'ALL') {
-        store.ui.selectedMonth = monthKeyFromDate(date);
+        store.showCycleOf(date);
       }
       showToast(
         khataCreated

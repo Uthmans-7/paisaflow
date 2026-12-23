@@ -7,12 +7,25 @@
 
 import { DEFAULT_FX_RATES } from '../config/constants.js';
 import { todayISO, uid } from '../domain/dates.js';
-import { computeWalletBalances } from '../domain/ledger.js';
-import { formatMoney, formatMoneyIn } from '../domain/money.js';
+import { computeWalletBalances, mergeWallet } from '../domain/ledger.js';
+import {
+  convertCurrency,
+  formatMoney,
+  formatMoneyIn,
+  getWalletCurrency,
+  roundMoney,
+} from '../domain/money.js';
 import { computeNetWorthSummary, estimateZakat, simulateDebtPayoff } from '../domain/wealth.js';
 import { store } from '../state/store.js';
 import { renderNetWorthChart } from './charts.js';
-import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
+import {
+  closeModal,
+  escapeHTML,
+  openModal,
+  removeWithUndo,
+  showToast,
+  snapshotForUndo,
+} from './dom.js';
 
 export function renderWalletsTab() {
   const { state } = store;
@@ -219,7 +232,7 @@ export function openAssetModal(existing = null) {
     /** @type {HTMLInputElement} */ (document.getElementById('asset-name')).value = existing.name;
     /** @type {HTMLSelectElement} */ (document.getElementById('asset-kind')).value = existing.kind;
     /** @type {HTMLInputElement} */ (document.getElementById('asset-value')).value = String(
-      existing.value
+      roundMoney(existing.value)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('asset-zakat')).checked =
       !!existing.zakatEligible;
@@ -240,13 +253,13 @@ export function openDebtModal(existing = null) {
     /** @type {HTMLInputElement} */ (document.getElementById('debt-id')).value = existing.id;
     /** @type {HTMLInputElement} */ (document.getElementById('debt-name')).value = existing.name;
     /** @type {HTMLInputElement} */ (document.getElementById('debt-balance')).value = String(
-      existing.balance
+      roundMoney(existing.balance)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('debt-apr')).value = String(
       existing.apr || 0
     );
     /** @type {HTMLInputElement} */ (document.getElementById('debt-min')).value = String(
-      existing.minPayment
+      roundMoney(existing.minPayment)
     );
     document.getElementById('debt-delete-btn').classList.remove('hidden');
   } else {
@@ -265,10 +278,10 @@ export function openGoalModal(existing = null) {
     /** @type {HTMLInputElement} */ (document.getElementById('goal-id')).value = existing.id;
     /** @type {HTMLInputElement} */ (document.getElementById('goal-name')).value = existing.name;
     /** @type {HTMLInputElement} */ (document.getElementById('goal-target')).value = String(
-      existing.target
+      roundMoney(existing.target)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('goal-saved')).value = String(
-      existing.saved
+      roundMoney(existing.saved)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('goal-deadline')).value =
       existing.deadline || '';
@@ -297,7 +310,26 @@ export function openGoalContribModal(goalId) {
         (w) => `<option value="${escapeHTML(w.id)}">Transfer from ${escapeHTML(w.name)}</option>`
       )
       .join('');
+  syncGoalTargetField();
   openModal('goal-contrib-modal');
+}
+
+/** Ask where the money goes once a wallet to take it from is chosen. */
+function syncGoalTargetField() {
+  const { wallets } = store.state;
+  const fromId = /** @type {HTMLSelectElement} */ (document.getElementById('goal-contrib-wallet'))
+    .value;
+  const others = wallets.filter((w) => w.id !== fromId);
+  const targetSel = /** @type {HTMLSelectElement} */ (
+    document.getElementById('goal-contrib-target')
+  );
+  const savings = others.find((w) => w.type === 'Savings');
+  targetSel.innerHTML =
+    others
+      .map((w) => `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`)
+      .join('') + `<option value="new">New "Savings" wallet</option>`;
+  targetSel.value = savings ? savings.id : 'new';
+  document.getElementById('goal-target-field')?.classList.toggle('hidden', fromId === 'none');
 }
 
 export function renderPayoffComparison() {
@@ -395,7 +427,7 @@ export function bindWealthEvents() {
   });
   document.getElementById('open-zakat-modal-btn')?.addEventListener('click', () => {
     /** @type {HTMLInputElement} */ (document.getElementById('zakat-nisab-input')).value = String(
-      store.state.zakatNisab || 180000
+      roundMoney(store.state.zakatNisab) || 180000
     );
     renderZakatEstimator();
     openModal('zakat-modal');
@@ -435,11 +467,48 @@ export function bindWealthEvents() {
       showToast('You need at least one wallet.');
       return;
     }
-    if (!confirm('Delete this wallet? Existing transactions will keep their history.')) return;
-    store.state.wallets = store.state.wallets.filter((w) => w.id !== id);
+    const { state } = store;
+    const wallet = state.wallets.find((w) => w.id === id);
+    if (!wallet) return;
+    const entries = state.transactions.filter((t) => t.walletId === id || t.toWalletId === id);
+    const inUse =
+      entries.length > 0 ||
+      Number(wallet.openingBalance) !== 0 ||
+      [...state.bills, ...state.presets].some((x) => x.walletId === id);
+    if (!inUse) {
+      const undo = snapshotForUndo(['wallets']);
+      state.wallets = state.wallets.filter((w) => w.id !== id);
+      closeModal('wallet-modal');
+      store.commit();
+      showToast(`Deleted "${wallet.name}".`, undo);
+      return;
+    }
+    const { balance, currency } = computeWalletBalances(state)[id];
+    document.getElementById('wallet-move-text').textContent =
+      `"${wallet.name}" has ${formatMoneyIn(balance, currency)} and ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}. Choose a wallet to move them to, so your totals stay right.`;
+    /** @type {HTMLSelectElement} */ (document.getElementById('wallet-move-target')).innerHTML =
+      state.wallets
+        .filter((w) => w.id !== id)
+        .map((w) => `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`)
+        .join('');
     closeModal('wallet-modal');
+    openModal('wallet-move-modal');
+  });
+
+  document.getElementById('wallet-move-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const { state } = store;
+    const id = /** @type {HTMLInputElement} */ (document.getElementById('wallet-id')).value;
+    const toId = /** @type {HTMLSelectElement} */ (document.getElementById('wallet-move-target'))
+      .value;
+    const from = state.wallets.find((w) => w.id === id);
+    const to = state.wallets.find((w) => w.id === toId);
+    if (!from || !to) return;
+    const undo = snapshotForUndo(['wallets', 'transactions', 'bills', 'presets', 'ious']);
+    mergeWallet(state, id, toId);
+    closeModal('wallet-move-modal');
     store.commit();
-    showToast('Wallet deleted.');
+    showToast(`Moved everything from "${from.name}" to "${to.name}".`, undo);
   });
 
   document.getElementById('fx-form')?.addEventListener('submit', (e) => {
@@ -563,6 +632,7 @@ export function bindWealthEvents() {
     removeWithUndo('goals', id, (x) => `"${x.name}"`);
   });
 
+  document.getElementById('goal-contrib-wallet')?.addEventListener('change', syncGoalTargetField);
   document.getElementById('goal-contrib-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const id = /** @type {HTMLInputElement} */ (document.getElementById('goal-contrib-id')).value;
@@ -575,28 +645,39 @@ export function bindWealthEvents() {
       document.getElementById('goal-contrib-wallet')
     ).value;
     if (!amt || amt <= 0) return;
+    const undo = snapshotForUndo(['goals', 'wallets', 'transactions']);
     g.saved = (Number(g.saved) || 0) + amt;
-    if (fromWalletId && fromWalletId !== 'none') {
-      const savingsWallet = store.state.wallets.find(
-        (w) => w.type === 'Savings' && w.id !== fromWalletId
-      );
-      if (savingsWallet) {
-        store.state.transactions.push({
-          id: uid(),
-          type: 'transfer',
-          amount: amt,
-          date: todayISO(),
-          walletId: fromWalletId,
-          toWalletId: savingsWallet.id,
-          category: 'Transfer',
-          note: `Goal contribution: ${g.name}`,
-          tags: ['goal'],
-        });
+    let movedText = '';
+    const from = store.state.wallets.find((w) => w.id === fromWalletId);
+    if (from) {
+      const targetId = /** @type {HTMLSelectElement} */ (
+        document.getElementById('goal-contrib-target')
+      ).value;
+      const fromCur = getWalletCurrency(store.state, from.id);
+      let to = store.state.wallets.find((w) => w.id === targetId);
+      if (!to) {
+        to = { id: uid(), name: 'Savings', type: 'Savings', currency: fromCur, openingBalance: 0 };
+        store.state.wallets.push(to);
       }
+      const mainCur = store.state.currency || 'PKR';
+      // Goals are kept in the main currency
+      const amount = roundMoney(convertCurrency(amt, mainCur, fromCur, store.state.fxRates));
+      store.state.transactions.push({
+        id: uid(),
+        type: 'transfer',
+        amount,
+        date: todayISO(),
+        walletId: from.id,
+        toWalletId: to.id,
+        category: 'Transfer',
+        note: `Goal contribution: ${g.name}`,
+        tags: ['goal'],
+      });
+      movedText = ` ${formatMoneyIn(amount, fromCur)} moved from ${from.name} to ${to.name}.`;
     }
     closeModal('goal-contrib-modal');
     store.commit();
-    showToast(`Added ${formatMoney(store.state, amt)} toward "${g.name}"!`);
+    showToast(`Added ${formatMoney(store.state, amt)} toward "${g.name}"!${movedText}`, undo);
   });
 
   document.addEventListener('click', (e) => {

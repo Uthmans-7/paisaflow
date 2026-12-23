@@ -11,12 +11,21 @@
 
 import { todayISO, uid } from '../../domain/dates.js';
 import { getCategories } from '../../domain/ledger.js';
-import { extractNoteAndTags, formatMoney, parseTags } from '../../domain/money.js';
 import {
+  extractNoteAndTags,
+  formatMoneyIn,
+  getWalletCurrency,
+  parseTags,
+} from '../../domain/money.js';
+import {
+  guessCSVColumns,
   learnFromNote,
   normalizeCSVDate,
   parseBankSMSBlock,
   parseCSV,
+  parseCSVAmount,
+  smsAmountInWallet,
+  splitSMSBlock,
 } from '../../domain/parsers.js';
 import { store } from '../../state/store.js';
 import {
@@ -37,6 +46,7 @@ let csvParsedHeaders = [];
 let csvParsedRows = [];
 /** @type {any[]} */
 let smsParsedEntries = [];
+let smsSkippedCount = 0;
 
 export function renderCategoryManager() {
   const wrap = document.getElementById('category-list-wrap');
@@ -160,13 +170,12 @@ function parseCsvMappedRows() {
   let dupCount = 0;
 
   csvParsedRows.forEach((row) => {
-    const parseNum = (v) => parseFloat(String(v || '').replace(/[^0-9.-]/g, ''));
     /** @type {'expense' | 'income'} */
     let type = 'expense';
     let amount = 0;
     if (creditIdx >= 0) {
-      const debit = Math.abs(parseNum(amtIdx >= 0 ? row[amtIdx] : '')) || 0;
-      const credit = Math.abs(parseNum(row[creditIdx])) || 0;
+      const debit = Math.abs(parseCSVAmount(amtIdx >= 0 ? row[amtIdx] : '')) || 0;
+      const credit = Math.abs(parseCSVAmount(row[creditIdx])) || 0;
       if (credit > 0) {
         type = 'income';
         amount = credit;
@@ -175,7 +184,7 @@ function parseCsvMappedRows() {
         amount = debit;
       }
     } else {
-      const val = parseNum(amtIdx >= 0 ? row[amtIdx] : '');
+      const val = parseCSVAmount(amtIdx >= 0 ? row[amtIdx] : '');
       const rawType = typeIdx >= 0 ? String(row[typeIdx] || '').toLowerCase() : '';
       if (!Number.isNaN(val) && val !== 0) {
         amount = Math.abs(val);
@@ -249,7 +258,7 @@ function buildCsvPreview() {
           <tr>
             <td>${escapeHTML(r.date)}</td>
             <td>${escapeHTML(r.type)}</td>
-            <td class="money-val ${r.type === 'income' ? 'text-in' : 'text-out'}">${r.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(store.state, r.amount))}</td>
+            <td class="money-val ${r.type === 'income' ? 'text-in' : 'text-out'}">${r.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(r.amount, getWalletCurrency(store.state, r.walletId)))}</td>
             <td>${escapeHTML(r.category)}</td>
             <td>${escapeHTML(r.note)}</td>
           </tr>
@@ -290,10 +299,13 @@ function renderSmsPreview() {
   const skipDups = /** @type {HTMLInputElement} */ (document.getElementById('sms-skip-dups'))
     .checked;
 
+  const skippedText = `Skipped ${smsSkippedCount} message${smsSkippedCount === 1 ? '' : 's'} with no payment in ${smsSkippedCount === 1 ? 'it' : 'them'} (such as an OTP, a declined payment or a balance alert).`;
+
   const visible = smsParsedEntries.filter((e) => !(skipDups && e.isDup));
   if (!smsParsedEntries.length) {
-    sumEl.textContent =
-      'No recognizable amounts found. Make sure each alert includes PKR / Rs. and an amount.';
+    sumEl.textContent = smsSkippedCount
+      ? `Nothing to import. ${skippedText}`
+      : 'No recognizable amounts found. Make sure each alert includes PKR / Rs. and an amount.';
     sumEl.classList.remove('hidden');
     wrap.classList.add('hidden');
     btn.classList.add('hidden');
@@ -302,7 +314,7 @@ function renderSmsPreview() {
 
   const dupCount = smsParsedEntries.filter((e) => e.isDup).length;
   const selectedCount = visible.filter((e) => e.selected).length;
-  sumEl.textContent = `Detected ${smsParsedEntries.length} alert${smsParsedEntries.length === 1 ? '' : 's'}${dupCount ? ` (${dupCount} duplicate${dupCount === 1 ? '' : 's'} ${skipDups ? 'skipped' : 'flagged'})` : ''} — ${selectedCount} selected to import.`;
+  sumEl.textContent = `Detected ${smsParsedEntries.length} alert${smsParsedEntries.length === 1 ? '' : 's'}${dupCount ? ` (${dupCount} duplicate${dupCount === 1 ? '' : 's'} ${skipDups ? 'skipped' : 'flagged'})` : ''} — ${selectedCount} selected to import.${smsSkippedCount ? ` ${skippedText}` : ''}`;
   sumEl.classList.remove('hidden');
 
   if (!visible.length) {
@@ -342,7 +354,7 @@ function renderSmsPreview() {
                     <option value="income" ${e.type === 'income' ? 'selected' : ''}>Income (+)</option>
                   </select>
                 </td>
-                <td class="money-val ${e.type === 'income' ? 'text-in' : 'text-out'}">${e.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(store.state, e.amount))}</td>
+                <td class="money-val ${e.type === 'income' ? 'text-in' : 'text-out'}">${e.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(e.amount, getWalletCurrency(store.state, e.walletId)))}</td>
                 <td><select class="select sms-cell-select" data-sms-wallet="${e.id}">${walOpts}</select></td>
                 <td><select class="select sms-cell-select" data-sms-cat="${e.id}">${catOpts}</select></td>
                 <td>${escapeHTML(e.note)}${e.isDup ? ' <span class="status-pill warn">Dup</span>' : ''}</td>
@@ -391,7 +403,7 @@ export function bindImportModalEvents() {
     );
     store.state.paydayStartDay = dayNum;
     store.ui.periodMode = 'month';
-    if (store.ui.selectedMonth === 'ALL') store.ui.selectedMonth = todayISO().slice(0, 7);
+    store.ui.selectedMonth = store.cycleMonth();
     closeModal('period-modal');
     store.commit(false);
     showToast(
@@ -520,22 +532,22 @@ export function bindImportModalEvents() {
       }
       csvParsedHeaders = rows[0];
       csvParsedRows = rows.slice(1);
-      const fillCol = (selId, optional, matchRegex) => {
+      const guess = guessCSVColumns(csvParsedHeaders);
+      const fillCol = (selId, optional, idx) => {
         const sel = /** @type {HTMLSelectElement} */ (document.getElementById(selId));
         sel.innerHTML =
           (optional ? `<option value="-1">— None —</option>` : '') +
           csvParsedHeaders
             .map((h, i) => `<option value="${i}">${escapeHTML(h || 'Column ' + (i + 1))}</option>`)
             .join('');
-        const idx = csvParsedHeaders.findIndex((h) => matchRegex.test(String(h || '')));
-        sel.value = idx >= 0 ? String(idx) : optional ? '-1' : '0';
+        sel.value = String(idx);
       };
-      fillCol('csv-col-date', false, /date|time|day/i);
-      fillCol('csv-col-note', false, /note|desc|narr|memo|merchant|detail|particular/i);
-      fillCol('csv-col-amount', false, /amount|debit|out|withdraw|value/i);
-      fillCol('csv-col-credit', true, /credit|deposit|inflow/i);
-      fillCol('csv-col-type', true, /^type$|dr\/cr|direction/i);
-      fillCol('csv-col-cat', true, /cat|group/i);
+      fillCol('csv-col-date', false, guess.date);
+      fillCol('csv-col-note', false, guess.note);
+      fillCol('csv-col-amount', false, guess.amount);
+      fillCol('csv-col-credit', true, guess.credit);
+      fillCol('csv-col-type', true, guess.type);
+      fillCol('csv-col-cat', true, guess.category);
       document.getElementById('csv-mapper-section').classList.remove('hidden');
       buildCsvPreview();
     };
@@ -582,6 +594,7 @@ export function bindImportModalEvents() {
       document.getElementById('sms-default-wallet')
     ).value;
     smsParsedEntries = parseBankSMSBlock(store.state, raw, fallbackWallet);
+    smsSkippedCount = splitSMSBlock(raw).length - smsParsedEntries.length;
     renderSmsPreview();
   };
   document.getElementById('sms-parse-btn')?.addEventListener('click', runSmsParse);
@@ -625,7 +638,11 @@ export function bindImportModalEvents() {
     const walSel = target.closest('[data-sms-wallet]');
     if (walSel) {
       const entry = smsParsedEntries.find((x) => x.id === walSel.getAttribute('data-sms-wallet'));
-      if (entry) entry.walletId = /** @type {HTMLSelectElement} */ (walSel).value;
+      if (entry) {
+        entry.walletId = /** @type {HTMLSelectElement} */ (walSel).value;
+        entry.amount = smsAmountInWallet(store.state, entry, entry.walletId);
+        renderSmsPreview();
+      }
       return;
     }
     const catSel = target.closest('[data-sms-cat]');
@@ -712,7 +729,7 @@ export function bindImportModalEvents() {
       store.ui.periodMode = p;
       if (p === 'all') store.ui.selectedMonth = 'ALL';
       else if (p === 'month' && store.ui.selectedMonth === 'ALL') {
-        store.ui.selectedMonth = todayISO().slice(0, 7);
+        store.ui.selectedMonth = store.cycleMonth();
       }
       closeModal('period-modal');
       store.notify();

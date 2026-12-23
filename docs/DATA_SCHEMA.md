@@ -105,6 +105,7 @@ Keyed by expense category name inside `state.budgets`:
   "cycle": "monthly",
   "amount": 4500,
   "dueDay": 10,
+  "dueMonth": 8,
   "walletId": "w_mobile",
   "category": "Bills & Utilities",
   "lastLoggedMonth": "2026-12",
@@ -115,6 +116,7 @@ Keyed by expense category name inside `state.budgets`:
 }
 ```
 - `cycle`: `"weekly" | "monthly" | "quarterly" | "yearly"`.
+- `dueMonth`: 1 to 12, used by quarterly and yearly bills only. Older bills without it use the month they were added.
 
 ### Khata / IOU Record
 ```json

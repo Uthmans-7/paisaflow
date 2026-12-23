@@ -4,7 +4,7 @@
  * and shared transaction row renderer.
  */
 
-import { monthKeyFromDate, todayISO, uid } from '../domain/dates.js';
+import { todayISO, uid } from '../domain/dates.js';
 import { getCategories } from '../domain/ledger.js';
 import {
   formatMoney,
@@ -200,7 +200,7 @@ export function duplicateTransaction(txId) {
     splits: orig.splits ? orig.splits.map((s) => ({ ...s })) : undefined,
   };
   store.state.transactions.push(copy);
-  if (store.ui.selectedMonth !== 'ALL') store.ui.selectedMonth = monthKeyFromDate(copy.date);
+  store.showCycleOf(copy.date);
   store.commit();
   showToast(`Duplicated "${copy.note || copy.category}" to today.`, () => {
     store.state.transactions = store.state.transactions.filter((t) => t.id !== copy.id);
@@ -226,6 +226,19 @@ export function removeWithUndo(listKey, id, describe, afterChange = () => {}) {
     store.commit();
     afterChange();
   });
+}
+
+/**
+ * Remember parts of the state, for an Undo that touches several lists.
+ * @param {string[]} keys
+ * @returns {() => void} puts them back and saves
+ */
+export function snapshotForUndo(keys) {
+  const saved = JSON.stringify(keys.map((k) => store.state[k]));
+  return () => {
+    JSON.parse(saved).forEach((value, i) => (store.state[keys[i]] = value));
+    store.commit();
+  };
 }
 
 /**

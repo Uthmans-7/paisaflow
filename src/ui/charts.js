@@ -9,6 +9,7 @@
  * - Category 6-Month Trend Drill-Down Modal
  */
 
+import { billAmountPrimary, isBillDueInMonth } from '../domain/budgets.js';
 import {
   formatDateHeading,
   formatMonthLabel,
@@ -143,11 +144,12 @@ export function renderSixMonthTrend() {
   const readoutEl = document.getElementById('trend-readout');
   if (!container || !readoutEl) return;
 
-  const anchorYm = ui.selectedMonth === 'ALL' ? todayISO().slice(0, 7) : ui.selectedMonth;
+  const anchorYm = ui.selectedMonth === 'ALL' ? store.cycleMonth() : ui.selectedMonth;
   const months = [];
   for (let i = -5; i <= 0; i++) {
     const ym = shiftMonth(anchorYm, i);
-    const txs = state.transactions.filter((t) => monthKeyFromDate(t.date) === ym);
+    const { start, end } = getMonthCycleBounds(ym, state.paydayStartDay || 1);
+    const txs = state.transactions.filter((t) => t.date >= start && t.date <= end);
     const inc = txs
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + txAmountPrimary(state, t), 0);
@@ -231,7 +233,10 @@ export function renderSpendingHeatmap() {
   const subEl = document.getElementById('heatmap-subtitle');
   if (!wrap) return;
 
-  const targetYm = ui.selectedMonth === 'ALL' ? todayISO().slice(0, 7) : ui.selectedMonth;
+  // The heatmap is a calendar page: for the running payday cycle, show the page with today on it
+  const targetYm = ['ALL', store.cycleMonth()].includes(ui.selectedMonth)
+    ? todayISO().slice(0, 7)
+    : ui.selectedMonth;
   const [y, m] = targetYm.split('-').map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
@@ -376,8 +381,9 @@ export function renderCashflowForecast(currentTotalBalance) {
       (state.bills || []).forEach((b) => {
         const daysInM = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
         const effectiveDue = Math.min(Number(b.dueDay) || 1, daysInM);
-        if (effectiveDue === dayOfMonth && b.lastLoggedMonth !== ym) {
-          const delta = b.type === 'income' ? Number(b.amount) || 0 : -(Number(b.amount) || 0);
+        if (effectiveDue === dayOfMonth && b.lastLoggedMonth !== ym && isBillDueInMonth(b, ym)) {
+          const amount = billAmountPrimary(state, b);
+          const delta = b.type === 'income' ? amount : -amount;
           running += delta;
           upcomingEvents.push({
             date: iso,
@@ -582,7 +588,7 @@ export function openCategoryTrendModal(categoryName) {
   if (!titleEl || !statsEl || !chartEl || !txsEl) return;
 
   titleEl.textContent = `${categoryName} — 6-Month Trend`;
-  const anchor = ui.selectedMonth === 'ALL' ? todayISO().slice(0, 7) : ui.selectedMonth;
+  const anchor = ui.selectedMonth === 'ALL' ? store.cycleMonth() : ui.selectedMonth;
   const pts = [];
   for (let i = -5; i <= 0; i++) {
     const ym = shiftMonth(anchor, i);

@@ -6,6 +6,7 @@
  */
 
 import { shiftMonth } from './domain/dates.js';
+import { convertCurrency, roundMoney, switchPrimaryCurrency } from './domain/money.js';
 import { store } from './state/store.js';
 import { buildEmptyState } from './storage/schema.js';
 import { bindBudgetsEvents, renderBudgetsAndBillsTab } from './ui/budgets.js';
@@ -119,8 +120,19 @@ function bindShellEvents() {
   });
 
   document.getElementById('currency-select')?.addEventListener('change', (e) => {
-    store.state.currency = /** @type {HTMLSelectElement} */ (e.target).value;
-    store.commit(false);
+    const from = store.state.currency || 'PKR';
+    const to = /** @type {HTMLSelectElement} */ (e.target).value;
+    switchPrimaryCurrency(store.state, to);
+    store.commit();
+    const rate = roundMoney(convertCurrency(1, from, to, store.state.fxRates));
+    const rateText =
+      rate >= 0.1
+        ? `1 ${from} = ${rate} ${to}`
+        : `1 ${to} = ${roundMoney(convertCurrency(1, to, from, store.state.fxRates))} ${from}`;
+    showToast(`Budgets, goals, assets and khata converted at ${rateText}.`, () => {
+      switchPrimaryCurrency(store.state, from);
+      store.commit();
+    });
   });
 
   document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
