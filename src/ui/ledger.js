@@ -13,7 +13,7 @@ import {
   txCategorySlices,
 } from '../domain/money.js';
 import { store } from '../state/store.js';
-import { escapeHTML, renderTxRowHTML, showToast } from './dom.js';
+import { escapeHTML, renderTxRowHTML, showToast, snapshotForUndo } from './dom.js';
 
 /**
  * Render the Transactions Ledger tab.
@@ -42,13 +42,18 @@ export function renderTransactionsTab(periodTxs = store.getPeriodTxs()) {
   if (bulkCountEl) bulkCountEl.innerHTML = `<strong>${ui.txBulkSelected.size}</strong> selected`;
   if (bulkCatSel && ui.txBulkMode) {
     const prevBC = bulkCatSel.value;
-    const cats = [
-      ...new Set([...getCategories(state, 'expense'), ...getCategories(state, 'income')]),
-    ];
-    bulkCatSel.innerHTML = cats
-      .map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`)
+    bulkCatSel.innerHTML = ['expense', 'income']
+      .map(
+        (type) =>
+          `<optgroup label="${type === 'income' ? 'Income' : 'Expense'}">${getCategories(
+            state,
+            type
+          )
+            .map((c) => `<option value="${escapeHTML(`${type}:${c}`)}">${escapeHTML(c)}</option>`)
+            .join('')}</optgroup>`
+      )
       .join('');
-    if (prevBC && cats.includes(prevBC)) bulkCatSel.value = prevBC;
+    if ([...bulkCatSel.options].some((o) => o.value === prevBC)) bulkCatSel.value = prevBC;
   }
 
   const walletSel = /** @type {HTMLSelectElement} */ (document.getElementById('tx-filter-wallet'));
@@ -235,18 +240,28 @@ export function bindLedgerEvents() {
       showToast('Select at least one entry first.');
       return;
     }
-    const newCat = /** @type {HTMLSelectElement} */ (document.getElementById('tx-bulk-cat-select'))
+    const picked = /** @type {HTMLSelectElement} */ (document.getElementById('tx-bulk-cat-select'))
       .value;
-    let count = 0;
-    store.state.transactions.forEach((t) => {
-      if (store.ui.txBulkSelected.has(t.id) && t.type !== 'transfer') {
-        t.category = newCat;
-        delete t.splits;
-        count += 1;
-      }
+    const type = picked.slice(0, picked.indexOf(':'));
+    const newCat = picked.slice(type.length + 1);
+    const selected = store.state.transactions.filter((t) => store.ui.txBulkSelected.has(t.id));
+    // An expense category on income (or the other way round) would distort the reports
+    const matching = selected.filter((t) => t.type === type);
+    const skipped = selected.length - matching.length;
+    if (!matching.length) {
+      showToast(`"${newCat}" is for ${type} entries, and none are selected.`);
+      return;
+    }
+    const undo = snapshotForUndo(['transactions']);
+    matching.forEach((t) => {
+      t.category = newCat;
+      delete t.splits;
     });
     store.commit();
-    showToast(`Updated category to "${newCat}" on ${count} entries.`);
+    showToast(
+      `Set "${newCat}" on ${matching.length} ${type} ${matching.length === 1 ? 'entry' : 'entries'}.${skipped ? ` Skipped ${skipped} of another type.` : ''}`,
+      undo
+    );
   });
 
   document.getElementById('tx-bulk-apply-tag-btn')?.addEventListener('click', () => {
