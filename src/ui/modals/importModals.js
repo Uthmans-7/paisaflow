@@ -13,16 +13,17 @@ import { todayISO, uid } from '../../domain/dates.js';
 import { getCategories } from '../../domain/ledger.js';
 import {
   extractNoteAndTags,
-  formatMoney,
   formatMoneyIn,
   getWalletCurrency,
   parseTags,
 } from '../../domain/money.js';
 import {
+  guessCSVColumns,
   learnFromNote,
   normalizeCSVDate,
   parseBankSMSBlock,
   parseCSV,
+  parseCSVAmount,
   smsAmountInWallet,
   splitSMSBlock,
 } from '../../domain/parsers.js';
@@ -169,13 +170,12 @@ function parseCsvMappedRows() {
   let dupCount = 0;
 
   csvParsedRows.forEach((row) => {
-    const parseNum = (v) => parseFloat(String(v || '').replace(/[^0-9.-]/g, ''));
     /** @type {'expense' | 'income'} */
     let type = 'expense';
     let amount = 0;
     if (creditIdx >= 0) {
-      const debit = Math.abs(parseNum(amtIdx >= 0 ? row[amtIdx] : '')) || 0;
-      const credit = Math.abs(parseNum(row[creditIdx])) || 0;
+      const debit = Math.abs(parseCSVAmount(amtIdx >= 0 ? row[amtIdx] : '')) || 0;
+      const credit = Math.abs(parseCSVAmount(row[creditIdx])) || 0;
       if (credit > 0) {
         type = 'income';
         amount = credit;
@@ -184,7 +184,7 @@ function parseCsvMappedRows() {
         amount = debit;
       }
     } else {
-      const val = parseNum(amtIdx >= 0 ? row[amtIdx] : '');
+      const val = parseCSVAmount(amtIdx >= 0 ? row[amtIdx] : '');
       const rawType = typeIdx >= 0 ? String(row[typeIdx] || '').toLowerCase() : '';
       if (!Number.isNaN(val) && val !== 0) {
         amount = Math.abs(val);
@@ -258,7 +258,7 @@ function buildCsvPreview() {
           <tr>
             <td>${escapeHTML(r.date)}</td>
             <td>${escapeHTML(r.type)}</td>
-            <td class="money-val ${r.type === 'income' ? 'text-in' : 'text-out'}">${r.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(store.state, r.amount))}</td>
+            <td class="money-val ${r.type === 'income' ? 'text-in' : 'text-out'}">${r.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(r.amount, getWalletCurrency(store.state, r.walletId)))}</td>
             <td>${escapeHTML(r.category)}</td>
             <td>${escapeHTML(r.note)}</td>
           </tr>
@@ -532,22 +532,22 @@ export function bindImportModalEvents() {
       }
       csvParsedHeaders = rows[0];
       csvParsedRows = rows.slice(1);
-      const fillCol = (selId, optional, matchRegex) => {
+      const guess = guessCSVColumns(csvParsedHeaders);
+      const fillCol = (selId, optional, idx) => {
         const sel = /** @type {HTMLSelectElement} */ (document.getElementById(selId));
         sel.innerHTML =
           (optional ? `<option value="-1">— None —</option>` : '') +
           csvParsedHeaders
             .map((h, i) => `<option value="${i}">${escapeHTML(h || 'Column ' + (i + 1))}</option>`)
             .join('');
-        const idx = csvParsedHeaders.findIndex((h) => matchRegex.test(String(h || '')));
-        sel.value = idx >= 0 ? String(idx) : optional ? '-1' : '0';
+        sel.value = String(idx);
       };
-      fillCol('csv-col-date', false, /date|time|day/i);
-      fillCol('csv-col-note', false, /note|desc|narr|memo|merchant|detail|particular/i);
-      fillCol('csv-col-amount', false, /amount|debit|out|withdraw|value/i);
-      fillCol('csv-col-credit', true, /credit|deposit|inflow/i);
-      fillCol('csv-col-type', true, /^type$|dr\/cr|direction/i);
-      fillCol('csv-col-cat', true, /cat|group/i);
+      fillCol('csv-col-date', false, guess.date);
+      fillCol('csv-col-note', false, guess.note);
+      fillCol('csv-col-amount', false, guess.amount);
+      fillCol('csv-col-credit', true, guess.credit);
+      fillCol('csv-col-type', true, guess.type);
+      fillCol('csv-col-cat', true, guess.category);
       document.getElementById('csv-mapper-section').classList.remove('hidden');
       buildCsvPreview();
     };

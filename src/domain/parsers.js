@@ -270,6 +270,63 @@ export function parseCSV(text) {
 }
 
 /**
+ * Read a statement amount such as "Rs. 1,500", "(1,500.00)", "1,500-" or "1,500 DR".
+ * @param {any} raw
+ * @returns {number} negative for money out, NaN if there is no amount
+ */
+export function parseCSVAmount(raw) {
+  const s = String(raw ?? '').trim();
+  if (/\d\s*[-/]\s*\d/.test(s)) return NaN; // a date
+  const bare = s.replace(/[A-Za-z]+\.?/g, ' '); // "Rs." must not leave its dot behind
+  const m = bare.match(/\d[\d,]*(?:\.\d+)?|\.\d+/);
+  if (!m) return NaN;
+  const value = parseFloat(m[0].replace(/,/g, ''));
+  const before = bare.slice(0, m.index);
+  const after = bare.slice((m.index || 0) + m[0].length);
+  const isOut = /[-−(]/.test(before) || /^\s*[-−]/.test(after) || /\bdr\b/i.test(s);
+  return isOut ? -value : value;
+}
+
+/**
+ * Guess which CSV column holds what from the header names. -1 means none.
+ * @param {string[]} headers
+ * @returns {{ date: number, note: number, amount: number, credit: number, type: number, category: number }}
+ */
+export function guessCSVColumns(headers) {
+  /**
+   * @param {RegExp[]} wanted tried in order, so a clear name beats a vague one
+   * @param {RegExp} [never]
+   */
+  const find = (wanted, never) => {
+    for (const re of wanted) {
+      const i = headers.findIndex((h) => re.test(h || '') && !never?.test(h || ''));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const date = find([/date/i, /time|day/i]);
+  const note = find([/note|desc|narr|memo|merchant|detail|particular/i]);
+  const amount = find(
+    [/amount|debit|withdraw|paid out|money out/i, /\bout|value/i],
+    /date|time|balance|card/i
+  );
+  return {
+    date: Math.max(0, date),
+    note: Math.max(0, note),
+    amount:
+      amount >= 0
+        ? amount
+        : Math.max(
+            0,
+            headers.findIndex((_, i) => i !== date && i !== note)
+          ),
+    credit: find([/credit|deposit|inflow|paid in|money in/i], /date|balance|card|debit/i),
+    type: find([/^type$|dr\/cr|direction/i]),
+    category: find([/cat|group/i]),
+  };
+}
+
+/**
  * Normalize YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY, or natural dates into ISO YYYY-MM-DD.
  * @param {string} raw
  * @returns {string}

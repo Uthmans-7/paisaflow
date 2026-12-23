@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseBankSMSBlock } from '../src/domain/parsers.js';
+import { guessCSVColumns, parseBankSMSBlock, parseCSVAmount } from '../src/domain/parsers.js';
 import { buildEmptyState } from '../src/storage/schema.js';
 
 function stateWith(wallets = {}) {
@@ -67,5 +67,37 @@ describe('Bug 7: SMS amount, direction and currency', () => {
     state.wallets.push({ id: 'w_usd', name: 'Payoneer', type: 'Bank', currency: 'USD' });
     const [e] = sms('You received USD 200 from Upwork.', state);
     assert.deepEqual([e.walletId, e.amount, e.type], ['w_usd', 200, 'income']);
+  });
+});
+
+describe('Bug 8: CSV amounts and columns', () => {
+  const cases = {
+    'Rs. 1,500': 1500,
+    'Rs.1,500.50': 1500.5,
+    'PKR 2,000/-': 2000,
+    '-4500': -4500,
+    '-Rs. 300': -300,
+    'Rs -300': -300,
+    '(1,250.00)': -1250,
+    '1,250.00-': -1250,
+    '1,250 DR': -1250,
+    '1,250 CR': 1250,
+    0.75: 0.75,
+    '.75': 0.75,
+  };
+  for (const [raw, value] of Object.entries(cases)) {
+    it(raw, () => assert.equal(parseCSVAmount(raw), value));
+  }
+  it('has no amount in dates and empty cells', () => {
+    for (const raw of ['2026-12-23', '23/12/2026', '', 'N/A']) {
+      assert.ok(Number.isNaN(parseCSVAmount(raw)), raw);
+    }
+  });
+  it('does not take "Value Date" or a balance as the amount', () => {
+    const g = guessCSVColumns(['Value Date', 'Description', 'Balance Amount', 'Amount']);
+    assert.deepEqual([g.date, g.note, g.amount, g.credit], [0, 1, 3, -1]);
+    const h = guessCSVColumns(['Txn Date', 'Value Date', 'Details', 'Debit', 'Credit', 'Balance']);
+    assert.deepEqual([h.date, h.amount, h.credit], [0, 3, 4]);
+    assert.equal(guessCSVColumns(['Date', 'Note', 'Value']).amount, 2);
   });
 });
