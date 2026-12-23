@@ -5,7 +5,7 @@
 
 import { todayISO, uid } from '../domain/dates.js';
 import { buildKhataReminderMessage, iouRemaining } from '../domain/khata.js';
-import { formatMoney } from '../domain/money.js';
+import { formatMoney, roundMoney } from '../domain/money.js';
 import { store } from '../state/store.js';
 import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
 
@@ -86,7 +86,7 @@ export function openIouPayModal(iouId) {
   const { state } = store;
   const item = state.ious.find((x) => x.id === iouId);
   if (!item) return;
-  const rem = iouRemaining(item);
+  const rem = roundMoney(iouRemaining(item));
   /** @type {HTMLFormElement} */ (document.getElementById('iou-pay-form')).reset();
   /** @type {HTMLInputElement} */ (document.getElementById('iou-pay-id')).value = item.id;
   const amtEl = /** @type {HTMLInputElement} */ (document.getElementById('iou-pay-amount'));

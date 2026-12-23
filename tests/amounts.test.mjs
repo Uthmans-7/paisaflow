@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { roundMoney, switchPrimaryCurrency } from '../src/domain/money.js';
 import {
   guessCSVColumns,
   parseBankSMSBlock,
@@ -123,4 +124,30 @@ describe('Bug 16: Quick-Log picks the price, not the first number', () => {
       assert.deepEqual([p.amount, p.note], [amount, note]);
     });
   }
+});
+
+describe('Bug 9: changing the main currency converts the amounts', () => {
+  it('converts everything kept in the main currency, and back exactly', () => {
+    const state = stateWith({
+      budgets: { Groceries: { limit: 27800, rollover: true }, Shopping: 5000 },
+      goals: [{ id: 'g', target: 100000, saved: 12345.67 }],
+      assets: [{ id: 'a', value: 420000 }],
+      debts: [{ id: 'd', balance: 90000, apr: 24, minPayment: 3000 }],
+      ious: [{ id: 'i', amount: 2500, paidAmount: 700, payments: [{ amount: 700 }] }],
+      transactions: [{ id: 't', type: 'expense', amount: 100, walletId: 'w_cash' }],
+      bills: [{ id: 'b', amount: 900, walletId: 'w_cash' }],
+    });
+    delete state.wallets[0].currency;
+    const before = JSON.parse(JSON.stringify(state));
+    switchPrimaryCurrency(state, 'USD');
+    assert.equal(state.budgets.Groceries.limit, 100);
+    assert.equal(roundMoney(state.assets[0].value), 1510.79);
+    assert.equal(state.debts[0].apr, 24);
+    assert.equal(state.transactions[0].amount, 100);
+    assert.equal(state.bills[0].amount, 900);
+    assert.equal(state.wallets[0].currency, 'PKR');
+    switchPrimaryCurrency(state, 'PKR');
+    before.wallets[0].currency = 'PKR';
+    assert.deepEqual(state, before);
+  });
 });

@@ -8,7 +8,7 @@
 import { DEFAULT_FX_RATES } from '../config/constants.js';
 import { todayISO, uid } from '../domain/dates.js';
 import { computeWalletBalances } from '../domain/ledger.js';
-import { formatMoney, formatMoneyIn } from '../domain/money.js';
+import { formatMoney, formatMoneyIn, roundMoney } from '../domain/money.js';
 import { computeNetWorthSummary, estimateZakat, simulateDebtPayoff } from '../domain/wealth.js';
 import { store } from '../state/store.js';
 import { renderNetWorthChart } from './charts.js';
@@ -219,7 +219,7 @@ export function openAssetModal(existing = null) {
     /** @type {HTMLInputElement} */ (document.getElementById('asset-name')).value = existing.name;
     /** @type {HTMLSelectElement} */ (document.getElementById('asset-kind')).value = existing.kind;
     /** @type {HTMLInputElement} */ (document.getElementById('asset-value')).value = String(
-      existing.value
+      roundMoney(existing.value)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('asset-zakat')).checked =
       !!existing.zakatEligible;
@@ -240,13 +240,13 @@ export function openDebtModal(existing = null) {
     /** @type {HTMLInputElement} */ (document.getElementById('debt-id')).value = existing.id;
     /** @type {HTMLInputElement} */ (document.getElementById('debt-name')).value = existing.name;
     /** @type {HTMLInputElement} */ (document.getElementById('debt-balance')).value = String(
-      existing.balance
+      roundMoney(existing.balance)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('debt-apr')).value = String(
       existing.apr || 0
     );
     /** @type {HTMLInputElement} */ (document.getElementById('debt-min')).value = String(
-      existing.minPayment
+      roundMoney(existing.minPayment)
     );
     document.getElementById('debt-delete-btn').classList.remove('hidden');
   } else {
@@ -265,10 +265,10 @@ export function openGoalModal(existing = null) {
     /** @type {HTMLInputElement} */ (document.getElementById('goal-id')).value = existing.id;
     /** @type {HTMLInputElement} */ (document.getElementById('goal-name')).value = existing.name;
     /** @type {HTMLInputElement} */ (document.getElementById('goal-target')).value = String(
-      existing.target
+      roundMoney(existing.target)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('goal-saved')).value = String(
-      existing.saved
+      roundMoney(existing.saved)
     );
     /** @type {HTMLInputElement} */ (document.getElementById('goal-deadline')).value =
       existing.deadline || '';
@@ -395,7 +395,7 @@ export function bindWealthEvents() {
   });
   document.getElementById('open-zakat-modal-btn')?.addEventListener('click', () => {
     /** @type {HTMLInputElement} */ (document.getElementById('zakat-nisab-input')).value = String(
-      store.state.zakatNisab || 180000
+      roundMoney(store.state.zakatNisab) || 180000
     );
     renderZakatEstimator();
     openModal('zakat-modal');

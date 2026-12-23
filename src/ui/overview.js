@@ -130,9 +130,9 @@ export function renderPresetsBar() {
   wrap.innerHTML = state.presets
     .map(
       (p) => `
-        <span class="preset-chip" data-run-preset="${escapeHTML(p.id)}" role="button" tabindex="0" title="Tap to log ${escapeHTML(p.label)} (${escapeHTML(formatMoney(state, p.amount))})">
+        <span class="preset-chip" data-run-preset="${escapeHTML(p.id)}" role="button" tabindex="0" title="Tap to log ${escapeHTML(p.label)} (${escapeHTML(formatMoneyIn(p.amount, getWalletCurrency(state, p.walletId)))})">
           <span>${p.type === 'income' ? '+' : ''}${escapeHTML(p.label)}</span>
-          <span class="preset-chip-amt money-val">${escapeHTML(formatMoney(state, p.amount))}</span>
+          <span class="preset-chip-amt money-val">${escapeHTML(formatMoneyIn(p.amount, getWalletCurrency(state, p.walletId)))}</span>
           <button type="button" class="preset-del" data-del-preset="${escapeHTML(p.id)}" aria-label="Remove preset">&times;</button>
         </span>
       `
@@ -651,10 +651,13 @@ export function bindOverviewEvents({ openTxModal, renderLedgerTab }) {
       store.state.transactions.push(entry);
       if (store.ui.selectedMonth !== 'ALL') store.ui.selectedMonth = monthKeyFromDate(entry.date);
       store.commit();
-      showToast(`Logged ${p.label} (${formatMoney(store.state, p.amount)}).`, () => {
-        store.state.transactions = store.state.transactions.filter((t) => t.id !== entry.id);
-        store.commit();
-      });
+      showToast(
+        `Logged ${p.label} (${formatMoneyIn(entry.amount, getWalletCurrency(store.state, walletId))}).`,
+        () => {
+          store.state.transactions = store.state.transactions.filter((t) => t.id !== entry.id);
+          store.commit();
+        }
+      );
       return;
     }
 

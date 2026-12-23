@@ -10,7 +10,13 @@ import {
   getBudgetCfg,
 } from '../domain/budgets.js';
 import { formatMonthLabel, todayISO, uid } from '../domain/dates.js';
-import { formatMoney, getWalletName } from '../domain/money.js';
+import {
+  formatMoney,
+  formatMoneyIn,
+  getWalletCurrency,
+  getWalletName,
+  roundMoney,
+} from '../domain/money.js';
 import { store } from '../state/store.js';
 import {
   closeModal,
@@ -106,7 +112,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
           const latest = Number(b.amount) || 0;
           if (first > 0 && Math.abs(latest - first) >= 1) {
             const pctDiff = Math.round(((latest - first) / first) * 100);
-            hikePill = `<span class="status-pill ${pctDiff > 0 ? 'over' : 'ok'}" title="Was ${escapeHTML(formatMoney(state, first))} on ${escapeHTML(hist[0].date)}">${pctDiff > 0 ? '+' : ''}${pctDiff}% price</span>`;
+            hikePill = `<span class="status-pill ${pctDiff > 0 ? 'over' : 'ok'}" title="Was ${escapeHTML(formatMoneyIn(first, getWalletCurrency(state, b.walletId)))} on ${escapeHTML(hist[0].date)}">${pctDiff > 0 ? '+' : ''}${pctDiff}% price</span>`;
           }
         }
         const eqMo =
@@ -121,7 +127,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
                 <div class="item-sub">Day ${b.dueDay} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(state, b.walletId))}${escapeHTML(eqMo)}</div>
               </div>
               <div class="item-actions">
-                <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(state, b.amount))}</strong>
+                <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(b.amount, getWalletCurrency(state, b.walletId)))}</strong>
                 ${
                   loggedThisMonth
                     ? `<span class="status-pill ok">Logged</span>`
@@ -185,7 +191,7 @@ export function bindBudgetsEvents() {
       ? getBudgetCfg(store.state.budgets[firstCat])
       : null;
     /** @type {HTMLInputElement} */ (document.getElementById('budget-limit')).value = String(
-      existing?.limit || ''
+      roundMoney(existing?.limit) || ''
     );
     const rollEl = /** @type {HTMLInputElement | null} */ (
       document.getElementById('budget-rollover')
@@ -198,7 +204,7 @@ export function bindBudgetsEvents() {
     const cat = /** @type {HTMLSelectElement} */ (e.target).value;
     const cfg = getBudgetCfg(store.state.budgets?.[cat]);
     /** @type {HTMLInputElement} */ (document.getElementById('budget-limit')).value = String(
-      cfg.limit || ''
+      roundMoney(cfg.limit) || ''
     );
     const rollEl = /** @type {HTMLInputElement | null} */ (
       document.getElementById('budget-rollover')
