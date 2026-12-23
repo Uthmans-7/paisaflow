@@ -158,12 +158,17 @@ export function parseQuickLog(state, raw) {
     })
     .trim();
 
-  const amtRegex = /(?:^|\s)(\d[\d,]*(?:\.\d+)?)(k)?(?=\s|$)/i;
-  const m = work.match(amtRegex);
-  if (!m) return null;
-  const baseNum = parseFloat(m[1].replace(/,/g, ''));
-  if (!baseNum || baseNum <= 0) return null;
-  const amount = m[2] ? baseNum * 1000 : baseNum;
+  // "2 burgers 500": a number marked as money (Rs, k, /-) wins, otherwise the largest one
+  const amtRegex =
+    /(?:^|\s)((?:rs\.?|pkr)\s*)?(\d[\d,]*(?:\.\d+)?)(k)?(\s*(?:rs\.?|pkr|rupees|\/-))?(?=\s|$)/gi;
+  const numbers = [...work.matchAll(amtRegex)].map((m) => ({
+    m,
+    amount: parseFloat(m[2].replace(/,/g, '')) * (m[3] ? 1000 : 1),
+    marked: !!(m[1] || m[3] || m[4]),
+  }));
+  numbers.sort((a, b) => Number(b.marked) - Number(a.marked) || b.amount - a.amount);
+  if (!numbers.length || !(numbers[0].amount > 0)) return null;
+  const { m, amount } = numbers[0];
   work = (work.slice(0, m.index) + ' ' + work.slice((m.index || 0) + m[0].length))
     .replace(/\s+/g, ' ')
     .trim();

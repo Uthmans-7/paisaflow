@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { guessCSVColumns, parseBankSMSBlock, parseCSVAmount } from '../src/domain/parsers.js';
+import {
+  guessCSVColumns,
+  parseBankSMSBlock,
+  parseCSVAmount,
+  parseQuickLog,
+} from '../src/domain/parsers.js';
 import { buildEmptyState } from '../src/storage/schema.js';
 
 function stateWith(wallets = {}) {
@@ -100,4 +105,22 @@ describe('Bug 8: CSV amounts and columns', () => {
     assert.deepEqual([h.date, h.amount, h.credit], [0, 3, 4]);
     assert.equal(guessCSVColumns(['Date', 'Note', 'Value']).amount, 2);
   });
+});
+
+describe('Bug 16: Quick-Log picks the price, not the first number', () => {
+  const cases = {
+    '2 burgers 500': [500, '2 burgers'],
+    'chai 250': [250, 'Chai'],
+    '3 kg sugar 450 cash': [450, '3 kg sugar'],
+    'petrol 1,500 5 litre': [1500, 'Petrol 5 litre'],
+    'iphone 15 cover rs 12': [12, 'Iphone 15 cover'],
+    'laptop 500 gb 90k': [90000, 'Laptop 500 gb'],
+    '2 samosa 80/-': [80, '2 samosa'],
+  };
+  for (const [text, [amount, note]] of Object.entries(cases)) {
+    it(text, () => {
+      const p = parseQuickLog(stateWith(), text);
+      assert.deepEqual([p.amount, p.note], [amount, note]);
+    });
+  }
 });
