@@ -17,7 +17,7 @@
     INR: { symbol: '₹', decimals: 0 },
   };
 
-  const CATEGORIES = {
+  const DEFAULT_CATEGORIES = {
     expense: [
       'Food & Dining',
       'Groceries',
@@ -40,6 +40,30 @@
       'Refund / Cashback',
       'Investment Return',
       'Other Income',
+    ],
+  };
+
+  const KEYWORD_HINTS = {
+    expense: [
+      { re: /\b(chai|tea|coffee|lunch|dinner|breakfast|paratha|biryani|burger|pizza|shawarma|cafe|foodpanda|kfc|mcd|restaurant|snack|takeout)\b/i, cat: 'Food & Dining' },
+      { re: /\b(grocery|groceries|mart|milk|bread|eggs|fruit|veg|sabzi|imtiaz|naheed|alfatah|metro|supermarket)\b/i, cat: 'Groceries' },
+      { re: /\b(fuel|petrol|diesel|cng|uber|indrive|careem|yango|rickshaw|bike|bus|toll|parking|ride|metrobus)\b/i, cat: 'Transport & Fuel' },
+      { re: /\b(rent|hostel|flat|apartment|maintenance|society)\b/i, cat: 'Rent & Housing' },
+      { re: /\b(bill|electric|electricity|wapda|lesco|iesco|ke|gas|ssgc|sngpl|internet|wifi|fiber|ptcl|nayatel|stormfiber|water)\b/i, cat: 'Bills & Utilities' },
+      { re: /\b(netflix|spotify|icloud|youtube|chatgpt|claude|package|easyload|load|bundle|sim|subscription)\b/i, cat: 'Subscriptions' },
+      { re: /\b(gym|doctor|pharmacy|med|medicine|hospital|clinic|dental|lab)\b/i, cat: 'Health & Medical' },
+      { re: /\b(daraz|jacket|shoes|shirt|clothes|earphone|headphones|shopping|mall|amazon)\b/i, cat: 'Shopping' },
+      { re: /\b(home|family|parents|ammi|abbu|mama|papa|sister|brother|gift)\b/i, cat: 'Family & Support' },
+      { re: /\b(movie|cinema|concert|game|steam|ps5|outing|bowling)\b/i, cat: 'Entertainment' },
+      { re: /\b(book|course|tuition|uni|university|fee|udemy|exam)\b/i, cat: 'Education' },
+    ],
+    income: [
+      { re: /\b(salary|paycheck|stipend|payroll)\b/i, cat: 'Salary' },
+      { re: /\b(freelance|client|upwork|fiverr|milestone|project|design|dev)\b/i, cat: 'Freelance' },
+      { re: /\b(business|sale|invoice|shop|store|profit)\b/i, cat: 'Business' },
+      { re: /\b(bonus|gift|eidi|award)\b/i, cat: 'Bonus / Gift' },
+      { re: /\b(refund|cashback|return|reimburse)\b/i, cat: 'Refund / Cashback' },
+      { re: /\b(dividend|interest|stock|crypto|mutual|invest)\b/i, cat: 'Investment Return' },
     ],
   };
 
@@ -74,6 +98,34 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
+  function parseTags(raw) {
+    if (!raw) return [];
+    const tokens = Array.isArray(raw) ? raw : String(raw).split(/[\s,]+/);
+    const seen = new Set();
+    const out = [];
+    tokens.forEach((tok) => {
+      const clean = String(tok).trim().replace(/^#+/, '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    });
+    return out;
+  }
+
+  function extractNoteAndTags(noteStr, explicitTagsStr = '') {
+    const inlineTags = [];
+    const cleanedNote = String(noteStr || '')
+      .replace(/(^|\s)#([a-zA-Z0-9_-]+)/g, (_, pre, tag) => {
+        inlineTags.push(tag);
+        return pre;
+      })
+      .replace(/\s+/g, ' ')
+      .trim();
+    const tags = parseTags([...parseTags(explicitTagsStr), ...inlineTags]);
+    return { note: cleanedNote, tags };
+  }
+
   function buildSampleState() {
     const now = new Date();
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -96,13 +148,13 @@
     pastProfiles.forEach((p) => {
       const mKey = shiftMonth(ym, p.offset);
       historicalTxs.push(
-        { id: uid(), type: 'income', amount: p.inc, date: day(1, mKey), walletId: wBank, category: 'Salary', note: 'Monthly salary credit' },
-        { id: uid(), type: 'income', amount: p.side, date: day(14, mKey), walletId: wBank, category: 'Freelance', note: 'Client project milestone' },
-        { id: uid(), type: 'expense', amount: p.rent, date: day(2, mKey), walletId: wBank, category: 'Rent & Housing', note: 'Apartment rent share' },
-        { id: uid(), type: 'expense', amount: p.bills, date: day(6, mKey), walletId: wBank, category: 'Bills & Utilities', note: 'Utilities & internet' },
-        { id: uid(), type: 'expense', amount: p.groc, date: day(9, mKey), walletId: wMobile, category: 'Groceries', note: 'Monthly groceries' },
-        { id: uid(), type: 'expense', amount: p.food, date: day(17, mKey), walletId: wCash, category: 'Food & Dining', note: 'Dining, lunches & chai' },
-        { id: uid(), type: 'expense', amount: p.misc, date: day(23, mKey), walletId: wMobile, category: 'Shopping', note: 'Transport, family & misc' }
+        { id: uid(), type: 'income', amount: p.inc, date: day(1, mKey), walletId: wBank, category: 'Salary', note: 'Monthly salary credit', tags: ['work'] },
+        { id: uid(), type: 'income', amount: p.side, date: day(14, mKey), walletId: wBank, category: 'Freelance', note: 'Client project milestone', tags: ['freelance'] },
+        { id: uid(), type: 'expense', amount: p.rent, date: day(2, mKey), walletId: wBank, category: 'Rent & Housing', note: 'Apartment rent share', tags: ['fixed'] },
+        { id: uid(), type: 'expense', amount: p.bills, date: day(6, mKey), walletId: wBank, category: 'Bills & Utilities', note: 'Utilities & internet', tags: ['fixed'] },
+        { id: uid(), type: 'expense', amount: p.groc, date: day(9, mKey), walletId: wMobile, category: 'Groceries', note: 'Monthly groceries', tags: [] },
+        { id: uid(), type: 'expense', amount: p.food, date: day(17, mKey), walletId: wCash, category: 'Food & Dining', note: 'Dining, lunches & chai', tags: ['work'] },
+        { id: uid(), type: 'expense', amount: p.misc, date: day(23, mKey), walletId: wMobile, category: 'Shopping', note: 'Transport, family & misc', tags: [] }
       );
     });
 
@@ -111,6 +163,16 @@
       currency: 'PKR',
       theme: 'light',
       privacyBlur: false,
+      categories: {
+        expense: [...DEFAULT_CATEGORIES.expense],
+        income: [...DEFAULT_CATEGORIES.income],
+      },
+      presets: [
+        { id: uid(), label: 'Chai', type: 'expense', amount: 200, walletId: wCash, category: 'Food & Dining', tags: ['work'] },
+        { id: uid(), label: 'Office Lunch', type: 'expense', amount: 550, walletId: wCash, category: 'Food & Dining', tags: ['work'] },
+        { id: uid(), label: 'Fuel Refill', type: 'expense', amount: 1500, walletId: wCash, category: 'Transport & Fuel', tags: [] },
+        { id: uid(), label: 'Groceries Run', type: 'expense', amount: 2500, walletId: wMobile, category: 'Groceries', tags: [] },
+      ],
       wallets: [
         { id: wBank, name: 'Main Bank Account', type: 'Bank', openingBalance: 42000 },
         { id: wMobile, name: 'SadaPay / EasyPaisa', type: 'Mobile Wallet', openingBalance: 8500 },
@@ -119,23 +181,23 @@
       ],
       transactions: [
         ...historicalTxs,
-        { id: uid(), type: 'income', amount: 145000, date: day(1), walletId: wBank, category: 'Salary', note: 'Monthly salary credit' },
-        { id: uid(), type: 'income', amount: 32000, date: day(9), walletId: wBank, category: 'Freelance', note: 'UI design landing page milestone' },
-        { id: uid(), type: 'income', amount: 4500, date: day(14), walletId: wMobile, category: 'Refund / Cashback', note: 'Order refund & card cashback' },
-        { id: uid(), type: 'transfer', amount: 25000, date: day(2), walletId: wBank, toWalletId: wMobile, category: 'Transfer', note: 'Monthly wallet top-up' },
-        { id: uid(), type: 'transfer', amount: 12000, date: day(3), walletId: wBank, toWalletId: wCash, category: 'Transfer', note: 'ATM withdrawal for daily cash' },
-        { id: uid(), type: 'transfer', amount: 20000, date: day(4), walletId: wBank, toWalletId: wSavings, category: 'Transfer', note: 'Monthly savings stash' },
-        { id: uid(), type: 'expense', amount: 38000, date: day(2), walletId: wBank, category: 'Rent & Housing', note: 'Apartment rent share' },
-        { id: uid(), type: 'expense', amount: 14200, date: day(5), walletId: wBank, category: 'Bills & Utilities', note: 'Electricity, gas & fiber internet' },
-        { id: uid(), type: 'expense', amount: 18500, date: day(6), walletId: wMobile, category: 'Groceries', note: 'Monthly groceries & essentials' },
-        { id: uid(), type: 'expense', amount: 6400, date: day(8), walletId: wCash, category: 'Transport & Fuel', note: 'Fuel refill & rides' },
-        { id: uid(), type: 'expense', amount: 4200, date: day(10), walletId: wMobile, category: 'Food & Dining', note: 'Dinner with friends' },
-        { id: uid(), type: 'expense', amount: 15000, date: day(11), walletId: wBank, category: 'Family & Support', note: 'Sent home' },
-        { id: uid(), type: 'expense', amount: 3100, date: day(13), walletId: wCash, category: 'Food & Dining', note: 'Office lunches & chai' },
-        { id: uid(), type: 'expense', amount: 2900, date: day(15), walletId: wMobile, category: 'Subscriptions', note: 'Cloud storage, Spotify & mobile package' },
-        { id: uid(), type: 'expense', amount: 7800, date: day(17), walletId: wMobile, category: 'Shopping', note: 'Winter jacket & earphones' },
-        { id: uid(), type: 'expense', amount: 3650, date: day(19), walletId: wCash, category: 'Food & Dining', note: 'Weekend takeout & coffee' },
-        { id: uid(), type: 'expense', amount: 2400, date: day(21), walletId: wCash, category: 'Transport & Fuel', note: 'Bike maintenance & fuel' },
+        { id: uid(), type: 'income', amount: 145000, date: day(1), walletId: wBank, category: 'Salary', note: 'Monthly salary credit', tags: ['work'] },
+        { id: uid(), type: 'income', amount: 32000, date: day(9), walletId: wBank, category: 'Freelance', note: 'UI design landing page milestone', tags: ['freelance'] },
+        { id: uid(), type: 'income', amount: 4500, date: day(14), walletId: wMobile, category: 'Refund / Cashback', note: 'Order refund & card cashback', tags: [] },
+        { id: uid(), type: 'transfer', amount: 25000, date: day(2), walletId: wBank, toWalletId: wMobile, category: 'Transfer', note: 'Monthly wallet top-up', tags: [] },
+        { id: uid(), type: 'transfer', amount: 12000, date: day(3), walletId: wBank, toWalletId: wCash, category: 'Transfer', note: 'ATM withdrawal for daily cash', tags: [] },
+        { id: uid(), type: 'transfer', amount: 20000, date: day(4), walletId: wBank, toWalletId: wSavings, category: 'Transfer', note: 'Monthly savings stash', tags: [] },
+        { id: uid(), type: 'expense', amount: 38000, date: day(2), walletId: wBank, category: 'Rent & Housing', note: 'Apartment rent share', tags: ['fixed'] },
+        { id: uid(), type: 'expense', amount: 14200, date: day(5), walletId: wBank, category: 'Bills & Utilities', note: 'Electricity, gas & fiber internet', tags: ['fixed'] },
+        { id: uid(), type: 'expense', amount: 18500, date: day(6), walletId: wMobile, category: 'Groceries', note: 'Monthly groceries & essentials', tags: [] },
+        { id: uid(), type: 'expense', amount: 6400, date: day(8), walletId: wCash, category: 'Transport & Fuel', note: 'Fuel refill & rides', tags: ['winter-trip'] },
+        { id: uid(), type: 'expense', amount: 4200, date: day(10), walletId: wMobile, category: 'Food & Dining', note: 'Dinner with friends', tags: ['friends', 'winter-trip'] },
+        { id: uid(), type: 'expense', amount: 15000, date: day(11), walletId: wBank, category: 'Family & Support', note: 'Sent home', tags: ['fixed'] },
+        { id: uid(), type: 'expense', amount: 3100, date: day(13), walletId: wCash, category: 'Food & Dining', note: 'Office lunches & chai', tags: ['work'] },
+        { id: uid(), type: 'expense', amount: 2900, date: day(15), walletId: wMobile, category: 'Subscriptions', note: 'Cloud storage, Spotify & mobile package', tags: ['fixed'] },
+        { id: uid(), type: 'expense', amount: 7800, date: day(17), walletId: wMobile, category: 'Shopping', note: 'Winter jacket & earphones', tags: ['winter-trip'] },
+        { id: uid(), type: 'expense', amount: 3650, date: day(19), walletId: wCash, category: 'Food & Dining', note: 'Weekend takeout & coffee', tags: ['friends'] },
+        { id: uid(), type: 'expense', amount: 2400, date: day(21), walletId: wCash, category: 'Transport & Fuel', note: 'Bike maintenance & fuel', tags: ['work'] },
       ],
       budgets: {
         'Food & Dining': 15000,
@@ -164,6 +226,11 @@
       currency,
       theme,
       privacyBlur: false,
+      categories: {
+        expense: [...DEFAULT_CATEGORIES.expense],
+        income: [...DEFAULT_CATEGORIES.income],
+      },
+      presets: [],
       wallets: [
         { id: 'w_cash', name: 'Cash', type: 'Cash', openingBalance: 0 },
         { id: 'w_bank', name: 'Bank Account', type: 'Bank', openingBalance: 0 },
@@ -175,12 +242,31 @@
     };
   }
 
+  function ensureStateDefaults(s) {
+    if (!s.categories || !Array.isArray(s.categories.expense) || !Array.isArray(s.categories.income)) {
+      s.categories = {
+        expense: [...DEFAULT_CATEGORIES.expense],
+        income: [...DEFAULT_CATEGORIES.income],
+      };
+    }
+    if (!Array.isArray(s.presets)) s.presets = [];
+    if (!Array.isArray(s.bills)) s.bills = [];
+    if (!Array.isArray(s.ious)) s.ious = [];
+    if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
+    s.transactions.forEach((t) => {
+      if (!Array.isArray(t.tags)) t.tags = [];
+    });
+    return s;
+  }
+
   // Application State
   let state = loadState();
   let selectedMonth = todayISO().slice(0, 7);
   let activeTab = 'overview';
   let currentTxType = 'expense';
   let currentIouDir = 'lent';
+  let currentCatMgrType = 'expense';
+  let userPickedCategory = false;
 
   function loadState() {
     try {
@@ -192,7 +278,7 @@
       }
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.wallets)) throw new Error('Invalid state');
-      return parsed;
+      return ensureStateDefaults(parsed);
     } catch {
       const sample = buildSampleState();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(sample));
@@ -202,6 +288,185 @@
 
   function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function getCategories(type) {
+    const key = type === 'income' ? 'income' : 'expense';
+    const list = state.categories?.[key];
+    return Array.isArray(list) && list.length ? list : DEFAULT_CATEGORIES[key];
+  }
+
+  function getAllTags() {
+    const counts = {};
+    state.transactions.forEach((t) => {
+      (t.tags || []).forEach((tag) => {
+        counts[tag] = (counts[tag] || 0) + 1;
+      });
+    });
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag]) => tag);
+  }
+
+  function learnFromNote(noteStr, type = 'expense') {
+    const clean = String(noteStr || '').trim().toLowerCase();
+    if (clean.length < 2) return null;
+
+    // 1. Check user's past transaction history (most frequent + recent matching note)
+    const candidates = state.transactions.filter(
+      (t) => t.type === type && t.note && t.note.trim().length >= 2
+    );
+    const scores = {};
+    candidates.forEach((t) => {
+      const tn = t.note.trim().toLowerCase();
+      let score = 0;
+      if (tn === clean) score = 10;
+      else if (tn.startsWith(clean) || clean.startsWith(tn)) score = 6;
+      else if (tn.includes(clean) || clean.includes(tn)) score = 3;
+      if (score > 0) {
+        const key = `${t.category}|||${t.walletId}`;
+        if (!scores[key]) scores[key] = { category: t.category, walletId: t.walletId, tags: t.tags || [], score: 0, latest: '' };
+        scores[key].score += score;
+        if ((t.date || '') >= scores[key].latest) {
+          scores[key].latest = t.date || '';
+          scores[key].tags = t.tags || [];
+        }
+      }
+    });
+    const bestHist = Object.values(scores).sort((a, b) => b.score - a.score || b.latest.localeCompare(a.latest))[0];
+    if (bestHist && getCategories(type).includes(bestHist.category)) {
+      return { ...bestHist, source: 'history' };
+    }
+
+    // 2. Fallback to built-in smart keywords
+    const hints = KEYWORD_HINTS[type] || [];
+    const available = getCategories(type);
+    for (const h of hints) {
+      if (h.re.test(clean) && available.includes(h.cat)) {
+        return { category: h.cat, walletId: null, tags: [], source: 'smart' };
+      }
+    }
+    return null;
+  }
+
+  function getNoteSuggestions(query, type) {
+    const q = String(query || '').trim().toLowerCase();
+    const map = {};
+    state.transactions.forEach((t) => {
+      if (t.type !== type || !t.note || !t.note.trim()) return;
+      const note = t.note.trim();
+      const key = note.toLowerCase();
+      if (q && !key.includes(q)) return;
+      if (!map[key]) map[key] = { note, category: t.category, walletId: t.walletId, tags: t.tags || [], count: 0, latest: '' };
+      map[key].count += 1;
+      if ((t.date || '') >= map[key].latest) {
+        map[key].latest = t.date || '';
+        map[key].category = t.category;
+        map[key].walletId = t.walletId;
+        map[key].tags = t.tags || [];
+      }
+    });
+    return Object.values(map)
+      .sort((a, b) => b.count - a.count || b.latest.localeCompare(a.latest))
+      .slice(0, 5);
+  }
+
+  function parseQuickLog(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+
+    let type = 'expense';
+    let work = text;
+    if (/^\+/.test(work)) {
+      type = 'income';
+      work = work.slice(1).trim();
+    } else if (/^-/.test(work)) {
+      work = work.slice(1).trim();
+    }
+
+    // Extract #tags
+    const tags = [];
+    work = work
+      .replace(/(^|\s)#([a-zA-Z0-9_-]+)/g, (_, pre, tag) => {
+        tags.push(tag.toLowerCase());
+        return pre;
+      })
+      .trim();
+
+    // Extract amount (supports 250, 1,500, 1.5k, 25k)
+    let amount = null;
+    const amtRegex = /(?:^|\s)(\d[\d,]*(?:\.\d+)?)(k)?(?=\s|$)/i;
+    const m = work.match(amtRegex);
+    if (!m) return null;
+    const baseNum = parseFloat(m[1].replace(/,/g, ''));
+    if (!baseNum || baseNum <= 0) return null;
+    amount = m[2] ? baseNum * 1000 : baseNum;
+    work = (work.slice(0, m.index) + ' ' + work.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+
+    // Match wallet name/type word at start/end/middle
+    let walletId = state.wallets[0]?.id;
+    const words = work.split(' ').filter(Boolean);
+    const keptWords = [];
+    let matchedWallet = false;
+    words.forEach((w) => {
+      const wl = w.toLowerCase();
+      if (!matchedWallet && wl.length >= 3) {
+        const hit = state.wallets.find(
+          (acc) =>
+            acc.name.toLowerCase().includes(wl) ||
+            acc.type.toLowerCase().includes(wl) ||
+            (wl === 'sadapay' && acc.name.toLowerCase().includes('sadapay')) ||
+            (wl === 'easypaisa' && acc.name.toLowerCase().includes('easypaisa'))
+        );
+        if (hit && words.length > 1) {
+          walletId = hit.id;
+          matchedWallet = true;
+          return;
+        }
+      }
+      keptWords.push(w);
+    });
+
+    const noteRaw = keptWords.join(' ').trim();
+    const note = noteRaw ? noteRaw.charAt(0).toUpperCase() + noteRaw.slice(1) : type === 'income' ? 'Quick Income' : 'Quick Expense';
+
+    // Auto-categorize via history or keyword hints
+    const learned = learnFromNote(note, type);
+    const cats = getCategories(type);
+    const category = learned?.category || cats[cats.length - 1] || (type === 'income' ? 'Other Income' : 'Other Expense');
+    if (!matchedWallet && learned?.walletId && state.wallets.some((w) => w.id === learned.walletId)) {
+      walletId = learned.walletId;
+    }
+
+    return {
+      type,
+      amount,
+      walletId,
+      category,
+      note,
+      tags: parseTags(tags),
+      matchedSource: learned?.source || null,
+    };
+  }
+
+  function duplicateTransaction(txId) {
+    const orig = state.transactions.find((t) => t.id === txId);
+    if (!orig) return;
+    const copy = {
+      ...orig,
+      id: uid(),
+      date: todayISO(),
+      tags: [...(orig.tags || [])],
+    };
+    state.transactions.push(copy);
+    if (selectedMonth !== 'ALL') selectedMonth = monthKeyFromDate(copy.date);
+    saveState();
+    renderAll();
+    showToast(`Duplicated "${copy.note || copy.category}" to today.`, () => {
+      state.transactions = state.transactions.filter((t) => t.id !== copy.id);
+      saveState();
+      renderAll();
+    });
   }
 
   function formatMoney(amount, signed = false) {
@@ -265,12 +530,26 @@
     return list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id.localeCompare(a.id));
   }
 
-  function showToast(msg) {
+  function showToast(msg, undoFn = null) {
     const el = document.getElementById('toast');
-    el.textContent = msg;
+    el.innerHTML = '';
+    const span = document.createElement('span');
+    span.textContent = msg;
+    el.appendChild(span);
+    if (typeof undoFn === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-undo-btn';
+      btn.textContent = 'Undo';
+      btn.addEventListener('click', () => {
+        undoFn();
+        el.classList.add('hidden');
+      });
+      el.appendChild(btn);
+    }
     el.classList.remove('hidden');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), undoFn ? 4800 : 2600);
   }
 
   // ============================================================
@@ -341,12 +620,14 @@
     const inByCat = groupByCategory(incomeTxs);
     const outByCat = groupByCategory(expenseTxs);
 
+    renderPresetsBar();
     renderSafeToSpend(totalIn, totalOut);
     renderFlowSVG(inByCat, outByCat, totalIn, totalOut);
     renderSixMonthTrend();
     renderBreakdownList('expense-breakdown-list', outByCat, totalOut, 'out', 'No expenses recorded for this period.');
     renderBreakdownList('income-breakdown-list', inByCat, totalIn, 'in', 'No income recorded for this period.');
     renderInsights(inByCat, outByCat, totalIn, totalOut, openLent, openBorrowed);
+    renderOverviewTags(periodTxs);
 
     const recentWrap = document.getElementById('recent-tx-list');
     if (periodTxs.length === 0) {
@@ -354,6 +635,69 @@
     } else {
       recentWrap.innerHTML = periodTxs.slice(0, 6).map(renderTxRowHTML).join('');
     }
+  }
+
+  function renderPresetsBar() {
+    const wrap = document.getElementById('presets-list');
+    if (!wrap) return;
+    if (!state.presets || state.presets.length === 0) {
+      wrap.innerHTML = `<span class="kpi-meta">Pin frequent expenses (Chai, Fuel, Lunch) for 1-tap logging</span>`;
+      return;
+    }
+    wrap.innerHTML = state.presets
+      .map(
+        (p) => `
+          <span class="preset-chip" data-run-preset="${escapeHTML(p.id)}" role="button" tabindex="0" title="Tap to log ${escapeHTML(p.label)} (${escapeHTML(formatMoney(p.amount))})">
+            <span>${p.type === 'income' ? '+' : ''}${escapeHTML(p.label)}</span>
+            <span class="preset-chip-amt money-val">${escapeHTML(formatMoney(p.amount))}</span>
+            <button type="button" class="preset-del" data-del-preset="${escapeHTML(p.id)}" aria-label="Remove preset">&times;</button>
+          </span>
+        `
+      )
+      .join('');
+  }
+
+  function renderOverviewTags(periodTxs) {
+    const panel = document.getElementById('overview-tags-panel');
+    const wrap = document.getElementById('overview-tags-list');
+    if (!panel || !wrap) return;
+
+    const map = {};
+    periodTxs.forEach((t) => {
+      if (t.type === 'transfer') return;
+      (t.tags || []).forEach((tag) => {
+        if (!map[tag]) map[tag] = { tag, out: 0, inAmt: 0, count: 0 };
+        if (t.type === 'expense') map[tag].out += Number(t.amount);
+        else if (t.type === 'income') map[tag].inAmt += Number(t.amount);
+        map[tag].count += 1;
+      });
+    });
+
+    const items = Object.values(map).sort((a, b) => b.out + b.inAmt - (a.out + a.inAmt));
+    if (items.length === 0) {
+      panel.classList.add('hidden');
+      return;
+    }
+
+    panel.classList.remove('hidden');
+    wrap.innerHTML = items
+      .map((x) => {
+        const netDisplay =
+          x.out > 0 && x.inAmt > 0
+            ? `${formatMoney(x.inAmt - x.out, true)}`
+            : x.out > 0
+              ? `-${formatMoney(x.out)}`
+              : `+${formatMoney(x.inAmt)}`;
+        const cls = x.out > x.inAmt ? 'text-out' : 'text-in';
+        return `
+          <button type="button" class="tag-summary-card" data-filter-tag="${escapeHTML(x.tag)}">
+            <span class="tag-pill">#${escapeHTML(x.tag)}</span>
+            <strong class="money-val ${cls}">${escapeHTML(netDisplay)}</strong>
+            <span class="kpi-meta">${x.count} ${x.count === 1 ? 'entry' : 'entries'}</span>
+          </button>
+        `;
+      })
+      .join('');
   }
 
   function renderSafeToSpend(totalIn, totalOut) {
@@ -741,6 +1085,9 @@
         : formatMoney(tx.amount);
     const amtClass = isExp ? 'text-out' : isInc ? 'text-in' : 'text-transfer';
     const title = tx.note ? tx.note : label;
+    const tagsHTML = (tx.tags || [])
+      .map((tg) => `<button type="button" class="tag-pill" data-filter-tag="${escapeHTML(tg)}">#${escapeHTML(tg)}</button>`)
+      .join('');
 
     return `
       <div class="tx-row" data-edit-tx="${escapeHTML(tx.id)}" role="button" tabindex="0">
@@ -752,16 +1099,20 @@
               <span>${escapeHTML(walletDesc)}</span>
               <span>&middot;</span>
               <span>${escapeHTML(tx.date)}</span>
+              ${tagsHTML}
             </div>
           </div>
         </div>
-        <div class="tx-amount ${amtClass}">${escapeHTML(amountDisplay)}</div>
+        <div class="tx-right-group">
+          <button type="button" class="tx-dup-btn" data-dup-tx="${escapeHTML(tx.id)}" title="Duplicate to today" aria-label="Duplicate to today">⧉</button>
+          <div class="tx-amount ${amtClass}">${escapeHTML(amountDisplay)}</div>
+        </div>
       </div>
     `;
   }
 
   function renderTransactionsTab(periodTxs) {
-    // Populate wallet and category filter options while preserving selection
+    // Populate wallet, category, and tag filter options while preserving selection
     const walletSel = document.getElementById('tx-filter-wallet');
     const prevW = walletSel.value;
     walletSel.innerHTML =
@@ -771,23 +1122,37 @@
 
     const catSel = document.getElementById('tx-filter-category');
     const prevC = catSel.value;
-    const allCats = [...new Set([...CATEGORIES.expense, ...CATEGORIES.income, 'Transfer'])];
+    const txCats = state.transactions.map((t) => t.category).filter(Boolean);
+    const allCats = [...new Set([...getCategories('expense'), ...getCategories('income'), ...txCats, 'Transfer'])];
     catSel.innerHTML =
       `<option value="all">All Categories</option>` +
       allCats.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
     catSel.value = [...catSel.options].some((o) => o.value === prevC) ? prevC : 'all';
 
+    const tagSel = document.getElementById('tx-filter-tag');
+    const prevT = tagSel ? tagSel.value : 'all';
+    if (tagSel) {
+      const allTags = getAllTags();
+      tagSel.innerHTML =
+        `<option value="all">All #Tags</option>` +
+        allTags.map((tg) => `<option value="${escapeHTML(tg)}">#${escapeHTML(tg)}</option>`).join('');
+      tagSel.value = [...tagSel.options].some((o) => o.value === prevT) ? prevT : 'all';
+    }
+
     const q = (document.getElementById('tx-search').value || '').trim().toLowerCase();
     const typeF = document.getElementById('tx-filter-type').value;
     const walletF = walletSel.value;
     const catF = catSel.value;
+    const tagF = tagSel ? tagSel.value : 'all';
 
     const filtered = periodTxs.filter((tx) => {
       if (typeF !== 'all' && tx.type !== typeF) return false;
       if (walletF !== 'all' && tx.walletId !== walletF && tx.toWalletId !== walletF) return false;
       if (catF !== 'all' && tx.category !== catF) return false;
+      if (tagF !== 'all' && !(tx.tags || []).includes(tagF)) return false;
       if (q) {
-        const hay = `${tx.note || ''} ${tx.category || ''} ${getWalletName(tx.walletId)} ${getWalletName(tx.toWalletId)}`.toLowerCase();
+        const tagText = (tx.tags || []).map((tg) => `#${tg}`).join(' ');
+        const hay = `${tx.note || ''} ${tx.category || ''} ${tagText} ${getWalletName(tx.walletId)} ${getWalletName(tx.toWalletId)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1027,9 +1392,44 @@
   }
 
   function populateCategorySelect(selectEl, type, selectedVal) {
-    const list = type === 'income' ? CATEGORIES.income : CATEGORIES.expense;
+    const list = [...getCategories(type)];
+    if (selectedVal && !list.includes(selectedVal)) list.push(selectedVal);
     selectEl.innerHTML = list.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
     if (selectedVal && list.includes(selectedVal)) selectEl.value = selectedVal;
+  }
+
+  function renderNoteSuggestions() {
+    const wrap = document.getElementById('note-suggestions');
+    if (!wrap || currentTxType === 'transfer') {
+      if (wrap) wrap.classList.add('hidden');
+      return;
+    }
+    const query = document.getElementById('tx-note').value;
+    const suggestions = getNoteSuggestions(query, currentTxType);
+    if (!suggestions.length) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = suggestions
+      .map(
+        (s) =>
+          `<button type="button" class="suggestion-chip" data-pick-note="${escapeHTML(s.note)}" data-pick-cat="${escapeHTML(s.category)}" data-pick-wallet="${escapeHTML(s.walletId)}" data-pick-tags="${escapeHTML((s.tags || []).join(', '))}">${escapeHTML(s.note)} &middot; ${escapeHTML(s.category)}</button>`
+      )
+      .join('');
+  }
+
+  function renderTxTagChips() {
+    const wrap = document.getElementById('tx-tag-chips');
+    if (!wrap) return;
+    const all = getAllTags().slice(0, 8);
+    if (!all.length) {
+      wrap.innerHTML = '';
+      return;
+    }
+    wrap.innerHTML = all
+      .map((tg) => `<button type="button" class="suggestion-chip" data-toggle-tx-tag="${escapeHTML(tg)}">#${escapeHTML(tg)}</button>`)
+      .join('');
   }
 
   function syncTxTypeUI(type, existingCat) {
@@ -1044,6 +1444,7 @@
     if (!isTransfer) {
       populateCategorySelect(document.getElementById('tx-category'), type, existingCat);
     }
+    renderNoteSuggestions();
   }
 
   function openTxModal(existingTx = null) {
@@ -1053,6 +1454,10 @@
     }
     const form = document.getElementById('tx-form');
     form.reset();
+    userPickedCategory = !!existingTx;
+    const hintEl = document.getElementById('tx-auto-hint');
+    if (hintEl) hintEl.classList.add('hidden');
+
     populateWalletSelect(document.getElementById('tx-wallet'), existingTx?.walletId || state.wallets[0].id);
     populateWalletSelect(
       document.getElementById('tx-to-wallet'),
@@ -1065,17 +1470,60 @@
       document.getElementById('tx-amount').value = existingTx.amount;
       document.getElementById('tx-date').value = existingTx.date;
       document.getElementById('tx-note').value = existingTx.note || '';
+      document.getElementById('tx-tags').value = (existingTx.tags || []).map((t) => `#${t}`).join(' ');
       document.getElementById('tx-delete-btn').classList.remove('hidden');
+      document.getElementById('tx-duplicate-btn').classList.remove('hidden');
       syncTxTypeUI(existingTx.type, existingTx.category);
     } else {
       document.getElementById('tx-modal-title').textContent = 'Add Entry';
       document.getElementById('tx-id').value = '';
       document.getElementById('tx-date').value = todayISO();
+      document.getElementById('tx-tags').value = '';
       document.getElementById('tx-delete-btn').classList.add('hidden');
+      document.getElementById('tx-duplicate-btn').classList.add('hidden');
       syncTxTypeUI('expense');
     }
+    renderTxTagChips();
     openModal('tx-modal');
     setTimeout(() => document.getElementById('tx-amount').focus(), 40);
+  }
+
+  function openPresetModal() {
+    if (state.wallets.length === 0) {
+      showToast('Create a wallet first.');
+      return;
+    }
+    document.getElementById('preset-form').reset();
+    populateWalletSelect(document.getElementById('preset-wallet'));
+    populateCategorySelect(document.getElementById('preset-category'), 'expense');
+    openModal('preset-modal');
+    setTimeout(() => document.getElementById('preset-label').focus(), 40);
+  }
+
+  function renderCategoryManager() {
+    const wrap = document.getElementById('category-list-wrap');
+    if (!wrap) return;
+    const list = getCategories(currentCatMgrType);
+    wrap.innerHTML = list
+      .map(
+        (cat) => `
+          <span class="cat-chip">
+            <span>${escapeHTML(cat)}</span>
+            ${list.length > 1 ? `<button type="button" class="preset-del" data-del-cat="${escapeHTML(cat)}" aria-label="Remove category">&times;</button>` : ''}
+          </span>
+        `
+      )
+      .join('');
+  }
+
+  function openCategoryModal(type = 'expense') {
+    currentCatMgrType = type === 'income' ? 'income' : 'expense';
+    document.querySelectorAll('[data-cat-mgr-type]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.catMgrType === currentCatMgrType);
+    });
+    document.getElementById('category-new-name').value = '';
+    renderCategoryManager();
+    openModal('category-modal');
   }
 
   function openWalletModal(existing = null) {
@@ -1195,13 +1643,149 @@
 
     // Segmented controls
     document.querySelectorAll('[data-tx-type]').forEach((btn) => {
-      btn.addEventListener('click', () => syncTxTypeUI(btn.dataset.txType));
+      btn.addEventListener('click', () => {
+        userPickedCategory = false;
+        syncTxTypeUI(btn.dataset.txType);
+      });
     });
     document.querySelectorAll('[data-iou-dir]').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentIouDir = btn.dataset.iouDir;
         document.querySelectorAll('[data-iou-dir]').forEach((b) => b.classList.toggle('active', b === btn));
       });
+    });
+    document.querySelectorAll('[data-cat-mgr-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentCatMgrType = btn.dataset.catMgrType;
+        document.querySelectorAll('[data-cat-mgr-type]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderCategoryManager();
+      });
+    });
+
+    // Quick-Log 1-line Smart Bar
+    const qlInput = document.getElementById('quicklog-input');
+    const qlPreview = document.getElementById('quicklog-preview');
+    if (qlInput && qlPreview) {
+      qlInput.addEventListener('input', () => {
+        const parsed = parseQuickLog(qlInput.value);
+        if (!parsed) {
+          qlPreview.classList.add('hidden');
+          return;
+        }
+        const typeTag = parsed.type === 'income' ? `<strong class="text-in">Income +${escapeHTML(formatMoney(parsed.amount))}</strong>` : `<strong class="text-out">Expense -${escapeHTML(formatMoney(parsed.amount))}</strong>`;
+        const tagsStr = parsed.tags.length ? parsed.tags.map((tg) => `<span class="tag-pill">#${escapeHTML(tg)}</span>`).join(' ') : '';
+        qlPreview.innerHTML = `${typeTag} &middot; <span>${escapeHTML(parsed.note)}</span> &middot; <span>${escapeHTML(parsed.category)}</span> &middot; <span>${escapeHTML(getWalletName(parsed.walletId))}</span> ${tagsStr}`;
+        qlPreview.classList.remove('hidden');
+      });
+
+      document.getElementById('quicklog-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.wallets.length === 0) {
+          showToast('Create a wallet first.');
+          return;
+        }
+        const parsed = parseQuickLog(qlInput.value);
+        if (!parsed) {
+          showToast('Include an amount, e.g. "chai 250" or "+freelance 25k bank".');
+          return;
+        }
+        const entry = {
+          id: uid(),
+          type: parsed.type,
+          amount: parsed.amount,
+          date: todayISO(),
+          walletId: parsed.walletId || state.wallets[0].id,
+          category: parsed.category,
+          note: parsed.note,
+          tags: parsed.tags,
+        };
+        state.transactions.push(entry);
+        if (selectedMonth !== 'ALL') selectedMonth = monthKeyFromDate(entry.date);
+        qlInput.value = '';
+        qlPreview.classList.add('hidden');
+        saveState();
+        renderAll();
+        showToast(`Logged ${entry.note} (${formatMoney(entry.amount)}).`, () => {
+          state.transactions = state.transactions.filter((t) => t.id !== entry.id);
+          saveState();
+          renderAll();
+        });
+      });
+    }
+
+    // Presets & Category Modals Openers
+    document.getElementById('open-preset-modal-btn')?.addEventListener('click', openPresetModal);
+    document.getElementById('preset-type')?.addEventListener('change', (e) => {
+      populateCategorySelect(document.getElementById('preset-category'), e.target.value);
+    });
+    document.getElementById('open-category-modal-btn')?.addEventListener('click', () => openCategoryModal('expense'));
+    document.getElementById('tx-add-cat-btn')?.addEventListener('click', () => {
+      openCategoryModal(currentTxType === 'income' ? 'income' : 'expense');
+    });
+
+    // Submit New Preset
+    document.getElementById('preset-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const label = document.getElementById('preset-label').value.trim();
+      const type = document.getElementById('preset-type').value;
+      const amount = parseFloat(document.getElementById('preset-amount').value);
+      const walletId = document.getElementById('preset-wallet').value;
+      const category = document.getElementById('preset-category').value;
+      const tags = parseTags(document.getElementById('preset-tag').value);
+      if (!label || !amount || amount <= 0) return;
+      state.presets.push({ id: uid(), label, type, amount, walletId, category, tags });
+      saveState();
+      closeModal('preset-modal');
+      renderAll();
+      showToast(`Pinned "${label}" preset.`);
+    });
+
+    // Submit New Custom Category
+    document.getElementById('category-add-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('category-new-name');
+      const name = input.value.trim();
+      if (!name) return;
+      const list = state.categories[currentCatMgrType];
+      if (list.some((c) => c.toLowerCase() === name.toLowerCase())) {
+        showToast('Category already exists.');
+        return;
+      }
+      list.push(name);
+      input.value = '';
+      saveState();
+      renderCategoryManager();
+      // Keep tx-modal select synced if open
+      if (!document.getElementById('tx-modal').classList.contains('hidden') && currentTxType === currentCatMgrType) {
+        populateCategorySelect(document.getElementById('tx-category'), currentTxType, name);
+      }
+      renderAll();
+      showToast(`Added "${name}" category.`);
+    });
+
+    // Smart Title Memory & Auto-Categorize inside Transaction Modal
+    document.getElementById('tx-category').addEventListener('change', () => {
+      userPickedCategory = true;
+      document.getElementById('tx-auto-hint')?.classList.add('hidden');
+    });
+
+    document.getElementById('tx-note').addEventListener('input', (e) => {
+      renderNoteSuggestions();
+      if (currentTxType === 'transfer' || userPickedCategory) return;
+      const learned = learnFromNote(e.target.value, currentTxType);
+      const hintEl = document.getElementById('tx-auto-hint');
+      if (learned) {
+        document.getElementById('tx-category').value = learned.category;
+        if (learned.walletId && state.wallets.some((w) => w.id === learned.walletId)) {
+          document.getElementById('tx-wallet').value = learned.walletId;
+        }
+        if (hintEl) {
+          hintEl.textContent = `Auto-matched: ${learned.category}`;
+          hintEl.classList.remove('hidden');
+        }
+      } else if (hintEl) {
+        hintEl.classList.add('hidden');
+      }
     });
 
     // Submit Transaction
@@ -1213,7 +1797,9 @@
       const walletId = document.getElementById('tx-wallet').value;
       const toWalletId = document.getElementById('tx-to-wallet').value;
       const category = currentTxType === 'transfer' ? 'Transfer' : document.getElementById('tx-category').value;
-      const note = document.getElementById('tx-note').value.trim();
+      const rawNote = document.getElementById('tx-note').value.trim();
+      const rawTags = document.getElementById('tx-tags')?.value || '';
+      const { note, tags } = extractNoteAndTags(rawNote, rawTags);
 
       if (!amount || amount <= 0) return;
       if (currentTxType === 'transfer' && walletId === toWalletId) {
@@ -1230,6 +1816,7 @@
         toWalletId: currentTxType === 'transfer' ? toWalletId : undefined,
         category,
         note,
+        tags,
       };
 
       if (id) {
@@ -1247,14 +1834,28 @@
       renderAll();
     });
 
+    document.getElementById('tx-duplicate-btn')?.addEventListener('click', () => {
+      const id = document.getElementById('tx-id').value;
+      if (!id) return;
+      closeModal('tx-modal');
+      duplicateTransaction(id);
+    });
+
     document.getElementById('tx-delete-btn').addEventListener('click', () => {
       const id = document.getElementById('tx-id').value;
       if (!id) return;
+      const removed = state.transactions.find((t) => t.id === id);
       state.transactions = state.transactions.filter((t) => t.id !== id);
       saveState();
       closeModal('tx-modal');
       renderAll();
-      showToast('Entry deleted.');
+      showToast('Entry deleted.', () => {
+        if (removed) {
+          state.transactions.push(removed);
+          saveState();
+          renderAll();
+        }
+      });
     });
 
     // Submit Wallet
@@ -1343,8 +1944,103 @@
       showToast('Record saved.');
     });
 
-    // Delegated clicks for dynamic rows & cards
+    // Delegated clicks for dynamic rows, presets, tags, suggestions & cards
     document.addEventListener('click', (e) => {
+      const delPreset = e.target.closest('[data-del-preset]');
+      if (delPreset) {
+        e.stopPropagation();
+        state.presets = state.presets.filter((p) => p.id !== delPreset.dataset.delPreset);
+        saveState();
+        renderPresetsBar();
+        return;
+      }
+
+      const runPreset = e.target.closest('[data-run-preset]');
+      if (runPreset) {
+        const p = state.presets.find((x) => x.id === runPreset.dataset.runPreset);
+        if (!p) return;
+        const walletId = state.wallets.some((w) => w.id === p.walletId) ? p.walletId : state.wallets[0]?.id;
+        if (!walletId) { showToast('Create a wallet first.'); return; }
+        const entry = {
+          id: uid(),
+          type: p.type,
+          amount: Number(p.amount),
+          date: todayISO(),
+          walletId,
+          category: p.category,
+          note: p.label,
+          tags: [...(p.tags || [])],
+        };
+        state.transactions.push(entry);
+        if (selectedMonth !== 'ALL') selectedMonth = monthKeyFromDate(entry.date);
+        saveState();
+        renderAll();
+        showToast(`Logged ${p.label} (${formatMoney(p.amount)}).`, () => {
+          state.transactions = state.transactions.filter((t) => t.id !== entry.id);
+          saveState();
+          renderAll();
+        });
+        return;
+      }
+
+      const dupTx = e.target.closest('[data-dup-tx]');
+      if (dupTx) {
+        e.stopPropagation();
+        duplicateTransaction(dupTx.dataset.dupTx);
+        return;
+      }
+
+      const tagBtn = e.target.closest('[data-filter-tag]');
+      if (tagBtn) {
+        e.stopPropagation();
+        const tg = tagBtn.dataset.filterTag;
+        document.querySelector('.tab-btn[data-tab="transactions"]').click();
+        const tagSel = document.getElementById('tx-filter-tag');
+        if (tagSel) {
+          tagSel.value = tg;
+          renderTransactionsTab(getPeriodTransactions());
+        }
+        return;
+      }
+
+      const pickNote = e.target.closest('[data-pick-note]');
+      if (pickNote) {
+        document.getElementById('tx-note').value = pickNote.dataset.pickNote;
+        if (pickNote.dataset.pickCat && currentTxType !== 'transfer') {
+          populateCategorySelect(document.getElementById('tx-category'), currentTxType, pickNote.dataset.pickCat);
+        }
+        if (pickNote.dataset.pickWallet && state.wallets.some((w) => w.id === pickNote.dataset.pickWallet)) {
+          document.getElementById('tx-wallet').value = pickNote.dataset.pickWallet;
+        }
+        if (pickNote.dataset.pickTags) {
+          document.getElementById('tx-tags').value = parseTags(pickNote.dataset.pickTags).map((t) => `#${t}`).join(' ');
+        }
+        document.getElementById('note-suggestions')?.classList.add('hidden');
+        return;
+      }
+
+      const toggleTag = e.target.closest('[data-toggle-tx-tag]');
+      if (toggleTag) {
+        const tg = toggleTag.dataset.toggleTxTag;
+        const input = document.getElementById('tx-tags');
+        const cur = parseTags(input.value);
+        const next = cur.includes(tg) ? cur.filter((x) => x !== tg) : [...cur, tg];
+        input.value = next.map((x) => `#${x}`).join(' ');
+        return;
+      }
+
+      const delCat = e.target.closest('[data-del-cat]');
+      if (delCat) {
+        const cat = delCat.dataset.delCat;
+        const list = state.categories[currentCatMgrType];
+        if (list.length <= 1) return;
+        state.categories[currentCatMgrType] = list.filter((c) => c !== cat);
+        saveState();
+        renderCategoryManager();
+        renderAll();
+        return;
+      }
+
       const txEl = e.target.closest('[data-edit-tx]');
       if (txEl) {
         const tx = state.transactions.find((t) => t.id === txEl.dataset.editTx);
@@ -1380,6 +2076,7 @@
           walletId: wId,
           category: diff > 0 ? 'Other Income' : 'Other Expense',
           note: 'Balance adjustment (untracked difference)',
+          tags: [],
         });
         saveState();
         renderAll();
@@ -1409,6 +2106,7 @@
           walletId: b.walletId,
           category: b.category,
           note: b.title,
+          tags: ['fixed'],
         });
         b.lastLoggedMonth = targetMonth;
         saveState();
@@ -1439,6 +2137,7 @@
             walletId: state.wallets[0].id,
             category: item.direction === 'lent' ? 'Other Income' : 'Other Expense',
             note: `Settled with ${item.person}${item.note ? ' (' + item.note + ')' : ''}`,
+            tags: [],
           });
         }
         saveState();
@@ -1457,9 +2156,11 @@
     });
 
     // Filters
-    ['tx-search', 'tx-filter-type', 'tx-filter-wallet', 'tx-filter-category'].forEach((id) => {
-      document.getElementById(id).addEventListener('input', () => renderTransactionsTab(getPeriodTransactions()));
-      document.getElementById(id).addEventListener('change', () => renderTransactionsTab(getPeriodTransactions()));
+    ['tx-search', 'tx-filter-type', 'tx-filter-wallet', 'tx-filter-category', 'tx-filter-tag'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => renderTransactionsTab(getPeriodTransactions()));
+      el.addEventListener('change', () => renderTransactionsTab(getPeriodTransactions()));
     });
 
     // Export / Import / Reset
@@ -1469,7 +2170,7 @@
     });
 
     document.getElementById('export-csv-btn').addEventListener('click', () => {
-      const header = ['Date', 'Type', 'Category', 'Amount', 'Currency', 'From Wallet', 'To Wallet', 'Note'];
+      const header = ['Date', 'Type', 'Category', 'Amount', 'Currency', 'From Wallet', 'To Wallet', 'Tags', 'Note'];
       const rows = state.transactions.map((t) => [
         t.date,
         t.type,
@@ -1478,6 +2179,7 @@
         state.currency,
         getWalletName(t.walletId),
         t.toWalletId ? getWalletName(t.toWalletId) : '',
+        `"${(t.tags || []).map((tg) => '#' + tg).join(' ')}"`,
         `"${String(t.note || '').replace(/"/g, '""')}"`,
       ]);
       const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -1495,7 +2197,7 @@
           if (!parsed || !Array.isArray(parsed.wallets) || !Array.isArray(parsed.transactions)) {
             throw new Error('Invalid backup format');
           }
-          state = parsed;
+          state = ensureStateDefaults(parsed);
           saveState();
           closeModal('data-modal');
           renderAll();

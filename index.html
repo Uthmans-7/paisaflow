@@ -76,6 +76,19 @@
     <main class="main-content">
       <!-- OVERVIEW / MONEY FLOW TAB -->
       <section id="tab-overview" class="tab-panel active">
+        <!-- Smart 2-Second Quick-Log & 1-Tap Presets -->
+        <section class="quicklog-card" aria-label="Quick log">
+          <form id="quicklog-form" class="quicklog-row">
+            <input id="quicklog-input" class="input quicklog-input" type="text" placeholder="Quick log: &quot;chai 250 cash&quot;, &quot;fuel 1500 #trip&quot;, or &quot;+freelance 25k bank&quot;" autocomplete="off" />
+            <button class="btn-primary" type="submit">Log</button>
+          </form>
+          <div id="quicklog-preview" class="quicklog-preview hidden"></div>
+          <div class="presets-row">
+            <div id="presets-list" class="presets-chips"></div>
+            <button id="open-preset-modal-btn" class="preset-add-btn" type="button">+ Preset</button>
+          </div>
+        </section>
+
         <div class="kpi-strip">
           <article class="kpi-card">
             <span class="kpi-label">Where it came from (In)</span>
@@ -163,6 +176,7 @@
                 <h2 class="panel-title">Where It Went — Top Categories</h2>
                 <p class="panel-desc">Sorted from biggest money drain to smallest.</p>
               </div>
+              <button id="open-category-modal-btn" class="btn-ghost btn-sm" type="button">Edit Categories</button>
             </div>
             <div id="expense-breakdown-list" class="breakdown-list"></div>
           </section>
@@ -183,12 +197,23 @@
           </section>
         </div>
 
+        <!-- Spending by #Tag (shown when tags exist in period) -->
+        <section id="overview-tags-panel" class="panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Projects &amp; Events (#Tags)</h2>
+              <p class="panel-desc">Click any tag to view all entries across categories.</p>
+            </div>
+          </div>
+          <div id="overview-tags-list" class="tags-summary-grid"></div>
+        </section>
+
         <!-- Recent Activity Preview -->
         <section class="panel">
           <div class="panel-header">
             <div>
               <h2 class="panel-title">Recent Entries</h2>
-              <p class="panel-desc">Your latest logged movements for this period.</p>
+              <p class="panel-desc">Click any entry to edit, or tap ⧉ to duplicate to today.</p>
             </div>
             <button id="view-all-tx-btn" class="btn-ghost" type="button">View all ledger &#8594;</button>
           </div>
@@ -199,8 +224,8 @@
       <!-- TRANSACTIONS TAB -->
       <section id="tab-transactions" class="tab-panel">
         <section class="panel">
-          <div class="filter-bar">
-            <input id="tx-search" class="input" type="search" placeholder="Search notes, categories, or wallets..." />
+          <div class="filter-bar filter-bar-5">
+            <input id="tx-search" class="input" type="search" placeholder="Search notes, #tags, categories, or wallets..." />
             <select id="tx-filter-type" class="select">
               <option value="all">All Types</option>
               <option value="expense">Expenses (-)</option>
@@ -212,6 +237,9 @@
             </select>
             <select id="tx-filter-category" class="select">
               <option value="all">All Categories</option>
+            </select>
+            <select id="tx-filter-tag" class="select">
+              <option value="all">All #Tags</option>
             </select>
           </div>
           <div id="tx-summary-bar" class="tx-summary-bar"></div>
@@ -327,18 +355,32 @@
             <select id="tx-to-wallet" class="select"></select>
           </label>
           <label class="field" id="tx-category-field">
-            <span>Category</span>
+            <span class="field-label-row">
+              <span>Category</span>
+              <button id="tx-add-cat-btn" class="inline-link-btn" type="button">+ New</button>
+            </span>
             <select id="tx-category" class="select" required></select>
           </label>
         </div>
 
         <label class="field">
-          <span>Note / What was it for?</span>
-          <input id="tx-note" class="input" type="text" placeholder="e.g., Chai & paratha, Freelance milestone, Electricity bill" maxlength="120" />
+          <span class="field-label-row">
+            <span>Note / What was it for?</span>
+            <span id="tx-auto-hint" class="auto-hint hidden"></span>
+          </span>
+          <input id="tx-note" class="input" type="text" placeholder="e.g., Chai & paratha, Freelance milestone, Electricity bill" maxlength="120" autocomplete="off" />
+          <div id="note-suggestions" class="suggestion-chips hidden"></div>
+        </label>
+
+        <label class="field">
+          <span>Tags (optional, e.g. #trip #eid #client)</span>
+          <input id="tx-tags" class="input" type="text" placeholder="Comma or space separated tags..." maxlength="100" autocomplete="off" />
+          <div id="tx-tag-chips" class="suggestion-chips"></div>
         </label>
 
         <div class="modal-footer">
           <button id="tx-delete-btn" class="btn-danger hidden" type="button">Delete</button>
+          <button id="tx-duplicate-btn" class="btn-secondary hidden" type="button">Duplicate</button>
           <div class="spacer"></div>
           <button class="btn-secondary close-modal" data-close="tx-modal" type="button">Cancel</button>
           <button class="btn-primary" type="submit">Save Entry</button>
@@ -497,6 +539,79 @@
           <button class="btn-primary" type="submit">Save Record</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD QUICK PRESET -->
+  <div id="preset-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="preset-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="preset-modal-title">Pin 1-Tap Quick Preset</h2>
+        <button class="icon-btn close-modal" data-close="preset-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="preset-form" class="form-stack">
+        <label class="field">
+          <span>Label / Note</span>
+          <input id="preset-label" class="input" type="text" placeholder="e.g., Chai, Fuel, Office Lunch" required maxlength="32" />
+        </label>
+        <div class="form-row">
+          <label class="field">
+            <span>Type</span>
+            <select id="preset-type" class="select">
+              <option value="expense">Expense (-)</option>
+              <option value="income">Income (+)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Amount</span>
+            <input id="preset-amount" class="input" type="number" step="0.01" min="0.01" required placeholder="250" />
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field">
+            <span>Wallet</span>
+            <select id="preset-wallet" class="select" required></select>
+          </label>
+          <label class="field">
+            <span>Category</span>
+            <select id="preset-category" class="select" required></select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Tag (optional)</span>
+          <input id="preset-tag" class="input" type="text" placeholder="e.g., work" maxlength="24" />
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="preset-modal" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Pin Preset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MANAGE CUSTOM CATEGORIES -->
+  <div id="category-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="category-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="category-modal-title">Custom Categories</h2>
+        <button class="icon-btn close-modal" data-close="category-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <div class="segmented" role="radiogroup">
+          <button type="button" class="seg-btn active" data-cat-mgr-type="expense">Expense Categories</button>
+          <button type="button" class="seg-btn" data-cat-mgr-type="income">Income Categories</button>
+        </div>
+        <form id="category-add-form" class="quicklog-row">
+          <input id="category-new-name" class="input" type="text" placeholder="Add new category (e.g., Chai & Snacks, Gym)" required maxlength="32" />
+          <button class="btn-primary" type="submit">Add</button>
+        </form>
+        <div id="category-list-wrap" class="category-list-wrap"></div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="category-modal" type="button">Done</button>
+        </div>
+      </div>
     </div>
   </div>
 
