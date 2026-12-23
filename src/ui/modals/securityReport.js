@@ -280,12 +280,34 @@ function syncPinWait() {
   }
 }
 
+/** @type {HTMLElement | null} what had the focus when the app was locked */
+let focusBeforeLock = null;
+
+/**
+ * Show or hide the lock screen. Everything behind it is inert while it shows, so the keyboard
+ * and screen readers can't reach it either.
+ * @param {boolean} isLocked
+ */
+function showLockScreen(isLocked) {
+  const overlay = document.getElementById('pin-lock-overlay');
+  if (!overlay) return;
+  if (isLocked && overlay.classList.contains('hidden')) {
+    focusBeforeLock = /** @type {HTMLElement | null} */ (document.activeElement);
+  }
+  overlay.classList.toggle('hidden', !isLocked);
+  for (const el of document.body.children) {
+    if (el !== overlay) el.toggleAttribute('inert', isLocked);
+  }
+  if (isLocked) overlay.focus();
+  else focusBeforeLock?.focus();
+}
+
 export function lockApp() {
   if (!store.state.pinHash) return;
   sessionStorage.removeItem(PIN_SESSION_KEY);
   pinBuffer = '';
   updatePinDotsUI(false);
-  document.getElementById('pin-lock-overlay')?.classList.remove('hidden');
+  showLockScreen(true);
   syncPinWait();
 }
 
@@ -294,7 +316,7 @@ export function unlockApp() {
   savePinTries(0);
   pinBuffer = '';
   updatePinDotsUI(false);
-  document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+  showLockScreen(false);
 }
 
 export async function handlePinDigit(digit) {

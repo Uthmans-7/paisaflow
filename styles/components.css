@@ -1341,6 +1341,7 @@
   inset: 0;
   background: var(--bg);
   z-index: 9999;
+  outline: none;
   display: grid;
   place-items: center;
   padding: 20px;
