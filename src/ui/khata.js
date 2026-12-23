@@ -7,7 +7,7 @@ import { todayISO, uid } from '../domain/dates.js';
 import { buildKhataReminderMessage, iouRemaining } from '../domain/khata.js';
 import { formatMoney } from '../domain/money.js';
 import { store } from '../state/store.js';
-import { closeModal, escapeHTML, openModal, showToast } from './dom.js';
+import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
 
 let currentIouDir = 'lent';
 
@@ -226,10 +226,11 @@ export function bindKhataEvents() {
 
     const delIou = target.closest('[data-delete-iou]');
     if (delIou) {
-      store.state.ious = store.state.ious.filter(
-        (x) => x.id !== delIou.getAttribute('data-delete-iou')
+      removeWithUndo(
+        'ious',
+        delIou.getAttribute('data-delete-iou'),
+        (x) => `khata record for "${x.person}"`
       );
-      store.commit();
     }
   });
 }

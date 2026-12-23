@@ -25,6 +25,7 @@ import {
   openModal,
   populateCategorySelect,
   populateWalletSelect,
+  removeWithUndo,
   showToast,
 } from '../dom.js';
 import { getCurrentTxType } from './txModal.js';
@@ -670,12 +671,17 @@ export function bindImportModalEvents() {
 
     const delRule = target.closest('[data-del-rule]');
     if (delRule) {
-      store.state.rules = store.state.rules.filter(
-        (r) => r.id !== delRule.getAttribute('data-del-rule')
+      removeWithUndo(
+        'rules',
+        delRule.getAttribute('data-del-rule'),
+        (r) => `rule "${r.keyword}"`,
+        () => {
+          renderRulesList();
+          if (!document.getElementById('csv-modal')?.classList.contains('hidden')) {
+            buildCsvPreview();
+          }
+        }
       );
-      store.saveQuiet();
-      renderRulesList();
-      if (!document.getElementById('csv-modal')?.classList.contains('hidden')) buildCsvPreview();
       return;
     }
 
@@ -684,9 +690,19 @@ export function bindImportModalEvents() {
       const cat = delCat.getAttribute('data-del-cat');
       const list = store.state.categories[currentCatMgrType];
       if (list.length <= 1) return;
-      store.state.categories[currentCatMgrType] = list.filter((c) => c !== cat);
+      const type = currentCatMgrType;
+      const idx = list.indexOf(cat || '');
+      if (idx === -1) return;
+      store.state.categories[type] = list.filter((c) => c !== cat);
       store.commit();
       renderCategoryManager();
+      showToast(`Deleted "${cat}" category.`, () => {
+        if (!store.state.categories[type].includes(cat)) {
+          store.state.categories[type].splice(idx, 0, cat);
+        }
+        store.commit();
+        renderCategoryManager();
+      });
       return;
     }
 

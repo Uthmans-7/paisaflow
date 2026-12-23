@@ -27,7 +27,7 @@ import {
   renderSixMonthTrend,
   renderSpendingHeatmap,
 } from './charts.js';
-import { escapeHTML, renderTxRowHTML, showToast } from './dom.js';
+import { escapeHTML, removeWithUndo, renderTxRowHTML, showToast } from './dom.js';
 
 /**
  * Render the entire Overview (Money Flow) tab.
@@ -199,9 +199,9 @@ function logAllDueBills() {
   showToast(
     `Logged ${dueList.length} due recurring ${dueList.length === 1 ? 'item' : 'items'}!`,
     () => {
-      state.transactions = state.transactions.filter((t) => !createdIds.has(t.id));
+      store.state.transactions = store.state.transactions.filter((t) => !createdIds.has(t.id));
       prevMonths.forEach(({ id, prev }) => {
-        const b = state.bills.find((x) => x.id === id);
+        const b = store.state.bills.find((x) => x.id === id);
         if (b) b.lastLoggedMonth = prev;
       });
       store.commit();
@@ -619,10 +619,11 @@ export function bindOverviewEvents({ openTxModal, renderLedgerTab }) {
     const delPreset = target.closest('[data-del-preset]');
     if (delPreset) {
       e.stopPropagation();
-      store.state.presets = store.state.presets.filter(
-        (p) => p.id !== delPreset.getAttribute('data-del-preset')
+      removeWithUndo(
+        'presets',
+        delPreset.getAttribute('data-del-preset'),
+        (x) => `"${x.label}" preset`
       );
-      store.commit();
       return;
     }
 

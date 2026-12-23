@@ -8,7 +8,7 @@
  * - Chart horizontal scroll hint fade-out
  */
 
-import { closeModal, deleteTransactionWithUndo, duplicateTransaction } from './dom.js';
+import { deleteTransactionWithUndo, duplicateTransaction, requestCloseModal } from './dom.js';
 
 const IOS_TIP_KEY = 'paisaflow_ios_tip_dismissed';
 const SWIPE_ACTION_WIDTH = 136;
@@ -211,7 +211,7 @@ function bindBottomSheetDismiss() {
     if (!sheetCard || !backdrop) return;
     sheetCard.style.transition = '';
     sheetCard.style.transform = '';
-    if (deltaY > 88) closeModal(backdrop.id);
+    if (deltaY > 88) requestCloseModal(backdrop.id);
     sheetCard = null;
     backdrop = null;
     deltaY = 0;

@@ -133,6 +133,9 @@ export function openReportModal() {
 
 export function renderBackupAndSecurityUI() {
   const { state, ui } = store;
+  document
+    .getElementById('recovery-banner')
+    ?.classList.toggle('hidden', store.getRecoveryCopies().length === 0);
   const dot = document.getElementById('backup-dot');
   const banner = document.getElementById('backup-nudge-banner');
   const nudgeText = document.getElementById('backup-nudge-text');
@@ -264,6 +267,27 @@ export function initPinGate() {
   }
 }
 
+/**
+ * Replace current data with a restored backup, after asking, and with an Undo.
+ * @param {any} restored
+ * @param {string} doneMsg
+ */
+function applyRestoredState(restored, doneMsg) {
+  const previous = store.state;
+  const count = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
+  if (
+    !previous.isDemo &&
+    !confirm(
+      `Replace everything in PaisaFlow with this backup?\n\nNow: ${count(previous.transactions.length)}\nBackup: ${count(restored.transactions.length)}`
+    )
+  ) {
+    return;
+  }
+  closeModal('data-modal');
+  store.replaceState(restored);
+  showToast(doneMsg, () => store.replaceState(previous));
+}
+
 export function bindSecurityReportEvents() {
   document
     .getElementById('data-menu-btn')
@@ -314,10 +338,23 @@ export function bindSecurityReportEvents() {
       'application/json'
     );
     renderBackupAndSecurityUI();
-    showToast('JSON backup downloaded & backup timer reset.');
+    showToast('JSON backup downloaded.', null, { savesData: false });
   };
 
+  document.getElementById('recovery-download-btn')?.addEventListener('click', () => {
+    store.getRecoveryCopies().forEach((raw, i) => {
+      downloadFile(`paisaflow-original-${todayISO()}-${i + 1}.json`, raw, 'application/json');
+    });
+  });
+  document.getElementById('recovery-remove-btn')?.addEventListener('click', () => {
+    if (!confirm('Remove the kept copy? Anything that could not be read is then gone for good.')) {
+      return;
+    }
+    store.clearRecoveryCopies();
+  });
+
   document.getElementById('backup-nudge-now-btn')?.addEventListener('click', triggerJsonBackup);
+  document.getElementById('save-failed-backup-btn')?.addEventListener('click', triggerJsonBackup);
   document.getElementById('backup-nudge-dismiss-btn')?.addEventListener('click', () => {
     store.ui.backupNudgeDismissed = true;
     renderBackupAndSecurityUI();
@@ -349,12 +386,8 @@ export function bindSecurityReportEvents() {
       `"${String(t.note || '').replace(/"/g, '""')}"`,
     ]);
     const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    state.lastBackupAt = new Date().toISOString();
-    state.unsavedChanges = 0;
-    store.saveQuiet(false);
     downloadFile(`paisaflow-ledger-${todayISO()}.csv`, csv, 'text/csv');
-    renderBackupAndSecurityUI();
-    showToast('CSV ledger exported.');
+    showToast('CSV ledger exported.', null, { savesData: false });
   });
 
   document.getElementById('import-json-input')?.addEventListener('change', (e) => {
@@ -368,9 +401,7 @@ export function bindSecurityReportEvents() {
         if (!parsed || !Array.isArray(parsed.wallets) || !Array.isArray(parsed.transactions)) {
           throw new Error('Invalid backup format');
         }
-        closeModal('data-modal');
-        store.replaceState(migrateState(parsed));
-        showToast('Backup restored successfully!');
+        applyRestoredState(migrateState(parsed), 'Backup restored successfully!');
       } catch {
         showToast('Could not read backup file.');
       }
@@ -394,7 +425,7 @@ export function bindSecurityReportEvents() {
       store.saveQuiet(false);
       downloadFile(`paisaflow-encrypted-${todayISO()}.paisaflow`, encrypted, 'application/json');
       renderBackupAndSecurityUI();
-      showToast('AES-256 encrypted backup downloaded!');
+      showToast('AES-256 encrypted backup downloaded!', null, { savesData: false });
     } catch {
       showToast('Encryption unavailable in this browser context.');
     }
@@ -416,9 +447,7 @@ export function bindSecurityReportEvents() {
     reader.onload = async () => {
       try {
         const restored = await decryptBlobToState(String(reader.result || ''), pass);
-        closeModal('data-modal');
-        store.replaceState(restored);
-        showToast('Encrypted backup decrypted & restored!');
+        applyRestoredState(restored, 'Encrypted backup decrypted & restored!');
       } catch {
         showToast('Wrong passphrase or invalid .paisaflow file.');
       }

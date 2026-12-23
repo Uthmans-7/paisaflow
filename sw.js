@@ -1,5 +1,5 @@
 /* PaisaFlow Service Worker — Offline-First App Shell Cache */
-const CACHE_NAME = 'paisaflow-shell-v9';
+const CACHE_NAME = 'paisaflow-shell-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -30,6 +30,7 @@ const CORE_ASSETS = [
   './src/storage/receipts.js',
   './src/state/store.js',
   './src/ui/dom.js',
+  './src/ui/backNav.js',
   './src/ui/charts.js',
   './src/ui/mobile.js',
   './src/ui/overview.js',

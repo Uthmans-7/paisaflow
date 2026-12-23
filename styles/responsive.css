@@ -10,7 +10,7 @@
   .report-two-col,
   .report-leaks-grid,
   .payoff-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .filter-bar,
   .filter-bar-4,
@@ -282,5 +282,46 @@
   .heatmap-cell {
     min-height: 44px;
     padding: 4px 2px;
+  }
+
+  /* Khata and recurring bill cards: text on top at full width, amount and buttons on their own row */
+  .iou-item .item-top,
+  .bill-item .item-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .iou-item .item-actions,
+  .bill-item .item-actions {
+    flex-wrap: wrap;
+  }
+  .iou-item .item-actions strong,
+  .bill-item .item-actions strong {
+    margin-right: auto;
+    white-space: nowrap;
+  }
+  .iou-item .item-actions .btn-sm,
+  .bill-item .item-actions .btn-sm {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  /* Delete sits in the card's top corner, away from the buttons people tap often */
+  .iou-item .item-top,
+  .bill-item .item-top {
+    position: relative;
+  }
+  .iou-item .item-top > div:first-child,
+  .bill-item .item-top > div:first-child {
+    padding-right: 34px;
+  }
+  .item-actions [data-delete-iou],
+  .item-actions [data-delete-bill] {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+  }
+
+  /* Budget cards: keep "left / over" labels on one line */
+  .budget-item .status-pill {
+    white-space: nowrap;
   }
 }

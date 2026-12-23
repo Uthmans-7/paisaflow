@@ -32,6 +32,16 @@ export const store = {
     lastFilteredTxIds: [],
   },
 
+  /** True when the last save did not reach storage, so recent changes exist only in memory. */
+  saveFailed: false,
+
+  persist() {
+    this.saveFailed = !repo.save(this.state);
+    if (typeof document !== 'undefined') {
+      document.getElementById('save-failed-banner')?.classList.toggle('hidden', !this.saveFailed);
+    }
+  },
+
   /**
    * Persist state and notify all subscribers.
    * @param {boolean} [markDirty=true]
@@ -40,7 +50,7 @@ export const store = {
     if (markDirty && !this.state.isDemo) {
       this.state.unsavedChanges = (Number(this.state.unsavedChanges) || 0) + 1;
     }
-    repo.save(this.state);
+    this.persist();
     this.notify();
   },
 
@@ -52,7 +62,7 @@ export const store = {
     if (markDirty && !this.state.isDemo) {
       this.state.unsavedChanges = (Number(this.state.unsavedChanges) || 0) + 1;
     }
-    repo.save(this.state);
+    this.persist();
   },
 
   /**
@@ -61,8 +71,29 @@ export const store = {
    */
   replaceState(nextState) {
     this.state = nextState;
-    repo.save(this.state);
+    this.persist();
     this.notify();
+  },
+
+  /**
+   * Adopt changes saved by another tab or window, so this one never overwrites them.
+   */
+  syncFromStorage() {
+    if (this.saveFailed) return; // Unsaved changes here would be lost
+    const latest = repo.loadIfChanged();
+    if (!latest) return;
+    this.state = latest;
+    this.notify();
+  },
+
+  /** Original text of saved data that could not be fully read. */
+  getRecoveryCopies() {
+    return repo.getRecoveryCopies();
+  },
+
+  clearRecoveryCopies() {
+    repo.clearRecoveryCopies();
+    this.commit(false);
   },
 
   /**

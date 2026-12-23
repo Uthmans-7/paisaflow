@@ -60,6 +60,7 @@ Loaded in strict cascade order via `styles/main.css`:
 | **State** | `src/state/store.js` | Reactive store (`state`, `ui`, `commit`, `saveQuiet`, `replaceState`, `subscribe`, `notify`). |
 | **UI** | `src/ui/dom.js` | HTML escaping, modal helpers, select population, Undo toast, client downloads, swipeable transaction row renderer. |
 | **UI** | `src/ui/charts.js` | Zero-dependency SVG charts: Cashflow Sankey, 6-Month Bars, Calendar Heatmap, 30-Day Forecast, Net Worth Curve, Category 6-Month Trend modal. |
+| **UI** | `src/ui/backNav.js` | Phone back button: one history entry per open layer (tab, modals), so back closes the top layer instead of leaving the app. |
 | **UI** | `src/ui/mobile.js` | Touch swipe-to-action rows (Copy/Delete), swipe-down bottom sheets, iOS Home Screen install tip, dynamic `<meta name="theme-color">`, chart scroll hints. |
 | **UI** | `src/ui/overview.js` | Money Flow tab: KPIs, Quick-Log + Voice, Presets, 1-Tap Due Bills Banner, Safe-to-Spend, Breakdowns, Top Merchants, Reality Check, Tags. |
 | **UI** | `src/ui/ledger.js` | Transactions tab: search, collapsible filter drawer + count badge, Needs Review queue, Bulk Edit bar, date-grouped ledger. |
@@ -74,7 +75,7 @@ Loaded in strict cascade order via `styles/main.css`:
 
 ## 3. Offline PWA Caching Strategy (`sw.js`)
 
-- `sw.js` precaches every HTML, CSS, JS, icon, and manifest asset under a versioned cache key (currently `paisaflow-shell-v9`).
+- `sw.js` precaches every HTML, CSS, JS, icon, and manifest asset under a versioned cache key (currently `paisaflow-shell-v10`).
 - Fetch uses **Network-First with Cache Fallback** for same-origin GET requests: GitHub Pages updates arrive immediately when online, while offline launches serve the complete app shell directly from local cache.
 - Automated test coverage in `tests/storage-crypto.test.mjs` guarantees that **every `.js` file under `src/` is listed in `sw.js` `CORE_ASSETS`** and exists on disk.
 
