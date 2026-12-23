@@ -129,6 +129,19 @@
     border-top: 1px solid var(--border);
     z-index: 5;
   }
+  /* Three buttons don't fit in one row here */
+  .modal-card-report .modal-footer {
+    flex-wrap: wrap;
+  }
+  .modal-card-report .modal-footer .spacer {
+    display: none;
+  }
+  .modal-card-report .modal-footer button {
+    flex: 1 1 auto;
+  }
+  .modal-card-report td {
+    white-space: normal;
+  }
 
   /* Sticky Bottom Nav with the Add button */
   .mobile-bottom-nav {
