@@ -11,12 +11,19 @@
 
 import { todayISO, uid } from '../../domain/dates.js';
 import { getCategories } from '../../domain/ledger.js';
-import { extractNoteAndTags, formatMoney, parseTags } from '../../domain/money.js';
+import {
+  extractNoteAndTags,
+  formatMoney,
+  formatMoneyIn,
+  getWalletCurrency,
+  parseTags,
+} from '../../domain/money.js';
 import {
   learnFromNote,
   normalizeCSVDate,
   parseBankSMSBlock,
   parseCSV,
+  smsAmountInWallet,
   splitSMSBlock,
 } from '../../domain/parsers.js';
 import { store } from '../../state/store.js';
@@ -347,7 +354,7 @@ function renderSmsPreview() {
                     <option value="income" ${e.type === 'income' ? 'selected' : ''}>Income (+)</option>
                   </select>
                 </td>
-                <td class="money-val ${e.type === 'income' ? 'text-in' : 'text-out'}">${e.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(store.state, e.amount))}</td>
+                <td class="money-val ${e.type === 'income' ? 'text-in' : 'text-out'}">${e.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(e.amount, getWalletCurrency(store.state, e.walletId)))}</td>
                 <td><select class="select sms-cell-select" data-sms-wallet="${e.id}">${walOpts}</select></td>
                 <td><select class="select sms-cell-select" data-sms-cat="${e.id}">${catOpts}</select></td>
                 <td>${escapeHTML(e.note)}${e.isDup ? ' <span class="status-pill warn">Dup</span>' : ''}</td>
@@ -631,7 +638,11 @@ export function bindImportModalEvents() {
     const walSel = target.closest('[data-sms-wallet]');
     if (walSel) {
       const entry = smsParsedEntries.find((x) => x.id === walSel.getAttribute('data-sms-wallet'));
-      if (entry) entry.walletId = /** @type {HTMLSelectElement} */ (walSel).value;
+      if (entry) {
+        entry.walletId = /** @type {HTMLSelectElement} */ (walSel).value;
+        entry.amount = smsAmountInWallet(store.state, entry, entry.walletId);
+        renderSmsPreview();
+      }
       return;
     }
     const catSel = target.closest('[data-sms-cat]');
