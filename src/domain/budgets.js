@@ -3,7 +3,7 @@
  * Pure rollover budget, subscription monthly-equivalent burn, and due-bill helpers.
  */
 
-import { getMonthCycleBounds, shiftMonth, todayISO } from './dates.js';
+import { cycleMonthFor, getMonthCycleBounds, shiftMonth, todayISO } from './dates.js';
 import { convertCurrency, getWalletCurrency, txCategorySlices } from './money.js';
 
 /**
@@ -132,8 +132,9 @@ export function computeBudgetUsage(state, periodTxs, selectedMonth) {
 
   /** @type {Record<string, number>} */
   const prevOutByCat = {};
-  const anchorYm = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : selectedMonth;
-  const prevBounds = getMonthCycleBounds(shiftMonth(anchorYm, -1), state.paydayStartDay || 1);
+  const payday = state.paydayStartDay || 1;
+  const anchorYm = selectedMonth === 'ALL' ? cycleMonthFor(todayISO(), payday) : selectedMonth;
+  const prevBounds = getMonthCycleBounds(shiftMonth(anchorYm, -1), payday);
   (state.transactions || [])
     .filter(
       (t) =>

@@ -4,7 +4,7 @@
  * and shared transaction row renderer.
  */
 
-import { monthKeyFromDate, todayISO, uid } from '../domain/dates.js';
+import { todayISO, uid } from '../domain/dates.js';
 import { getCategories } from '../domain/ledger.js';
 import {
   formatMoney,
@@ -200,7 +200,7 @@ export function duplicateTransaction(txId) {
     splits: orig.splits ? orig.splits.map((s) => ({ ...s })) : undefined,
   };
   store.state.transactions.push(copy);
-  if (store.ui.selectedMonth !== 'ALL') store.ui.selectedMonth = monthKeyFromDate(copy.date);
+  store.showCycleOf(copy.date);
   store.commit();
   showToast(`Duplicated "${copy.note || copy.category}" to today.`, () => {
     store.state.transactions = store.state.transactions.filter((t) => t.id !== copy.id);

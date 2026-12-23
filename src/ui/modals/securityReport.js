@@ -459,7 +459,7 @@ export function bindSecurityReportEvents() {
   document.getElementById('load-sample-btn')?.addEventListener('click', () => {
     if (!confirm('Replace current data with sample demo data?')) return;
     store.ui.periodMode = 'month';
-    store.ui.selectedMonth = todayISO().slice(0, 7);
+    store.ui.selectedMonth = store.cycleMonth();
     closeModal('data-modal');
     store.replaceState(buildSampleState());
     showToast('Sample data loaded.');

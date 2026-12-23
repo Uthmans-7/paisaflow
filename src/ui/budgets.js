@@ -10,7 +10,13 @@ import {
   getBudgetCfg,
   getNextBillDue,
 } from '../domain/budgets.js';
-import { formatDateHeading, formatMonthLabel, todayISO, uid } from '../domain/dates.js';
+import {
+  calendarMonthInCycle,
+  formatDateHeading,
+  formatMonthLabel,
+  todayISO,
+  uid,
+} from '../domain/dates.js';
 import {
   formatMoney,
   formatMoneyIn,
@@ -93,7 +99,6 @@ export function renderBudgetsAndBillsTab(periodTxs) {
   }
 
   const billWrap = document.getElementById('bills-list');
-  const targetMonth = ui.selectedMonth === 'ALL' ? todayISO().slice(0, 7) : ui.selectedMonth;
   const cycleLabel = {
     weekly: 'Weekly',
     monthly: 'Monthly',
@@ -105,7 +110,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
   } else {
     billWrap.innerHTML = state.bills
       .map((b) => {
-        const loggedThisMonth = b.lastLoggedMonth === targetMonth;
+        const loggedThisMonth = b.lastLoggedMonth === billMonthInView(b);
         const hist = b.priceHistory || [];
         let hikePill = '';
         if (hist.length >= 2) {
@@ -147,6 +152,17 @@ export function renderBudgetsAndBillsTab(periodTxs) {
       })
       .join('');
   }
+}
+
+/**
+ * Calendar month in which a bill falls for the month or payday cycle on screen.
+ * @param {any} bill
+ * @returns {string}
+ */
+function billMonthInView(bill) {
+  const { state, ui } = store;
+  if (ui.selectedMonth === 'ALL') return todayISO().slice(0, 7);
+  return calendarMonthInCycle(ui.selectedMonth, bill.dueDay, state.paydayStartDay || 1);
 }
 
 /** Only quarterly and yearly bills need to know their month. */
@@ -350,8 +366,7 @@ export function bindBudgetsEvents() {
     if (logBill) {
       const b = store.state.bills.find((x) => x.id === logBill.getAttribute('data-log-bill'));
       if (!b) return;
-      const targetMonth =
-        store.ui.selectedMonth === 'ALL' ? todayISO().slice(0, 7) : store.ui.selectedMonth;
+      const targetMonth = billMonthInView(b);
       const dateStr = `${targetMonth}-${String(Math.min(b.dueDay, 28)).padStart(2, '0')}`;
       store.state.transactions.push({
         id: uid(),

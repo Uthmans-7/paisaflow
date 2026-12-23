@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { getDueRecurringBills, getNextBillDue, isBillDueInMonth } from '../src/domain/budgets.js';
+import { calendarMonthInCycle, cycleMonthFor, getActiveDateRange } from '../src/domain/dates.js';
 import { buildKhataPaymentTx } from '../src/domain/khata.js';
 import { roundMoney, switchPrimaryCurrency } from '../src/domain/money.js';
 import {
@@ -194,5 +195,27 @@ describe('Bug 11: yearly and quarterly bills come due only in their month', () =
     const old = { cycle: 'yearly', priceHistory: [{ date: '2026-06-02' }] };
     assert.ok(isBillDueInMonth(old, '2027-06'));
     assert.ok(!isBillDueInMonth(old, '2027-07'));
+  });
+});
+
+describe('Bug 12: the payday cycle on screen contains today', () => {
+  it('moves to the next cycle on payday', () => {
+    assert.equal(cycleMonthFor('2026-12-24', 25), '2026-12');
+    assert.equal(cycleMonthFor('2026-12-25', 25), '2027-01');
+    assert.equal(cycleMonthFor('2026-12-31', 1), '2026-12');
+    for (let d = 1; d <= 31; d++) {
+      const date = `2026-12-${String(d).padStart(2, '0')}`;
+      const { start, end } = getActiveDateRange({
+        periodMode: 'month',
+        selectedMonth: cycleMonthFor(date, 25),
+        paydayStartDay: 25,
+      });
+      assert.ok(start <= date && date <= end, date);
+    }
+  });
+  it('places bills in the right calendar month of a cycle', () => {
+    assert.equal(calendarMonthInCycle('2027-01', 28, 25), '2026-12');
+    assert.equal(calendarMonthInCycle('2027-01', 5, 25), '2027-01');
+    assert.equal(calendarMonthInCycle('2027-01', 28, 1), '2027-01');
   });
 });

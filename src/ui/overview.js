@@ -12,7 +12,13 @@ import {
   getDueRecurringBills,
   isBillDueInMonth,
 } from '../domain/budgets.js';
-import { formatMonthLabel, monthKeyFromDate, todayISO, uid } from '../domain/dates.js';
+import {
+  calendarMonthInCycle,
+  daysBetween,
+  formatMonthLabel,
+  todayISO,
+  uid,
+} from '../domain/dates.js';
 import { computeWalletBalances, getTopMerchants, groupByCategory } from '../domain/ledger.js';
 import { iouRemaining } from '../domain/khata.js';
 import {
@@ -213,8 +219,6 @@ function renderSafeToSpend(totalIn, totalOut) {
   const timePctEl = document.getElementById('pace-time-pct');
   const timeBarEl = document.getElementById('pace-time-bar');
 
-  const now = new Date();
-  const currentYm = todayISO().slice(0, 7);
   const budgetTotal = Object.values(state.budgets || {}).reduce(
     (s, v) => s + getBudgetCfg(v).limit,
     0
@@ -239,11 +243,15 @@ function renderSafeToSpend(totalIn, totalOut) {
     return;
   }
 
-  const [y, m] = ui.selectedMonth.split('-').map(Number);
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const isCurrentMonth = ui.selectedMonth === currentYm;
-  const isPastMonth = ui.selectedMonth < currentYm;
-  const dayElapsed = isCurrentMonth ? now.getDate() : isPastMonth ? daysInMonth : 0;
+  const currentMonth = store.cycleMonth();
+  const isCurrentMonth = ui.selectedMonth === currentMonth;
+  const isPastMonth = ui.selectedMonth < currentMonth;
+  const daysInMonth = daysBetween(activeRange.start || '', activeRange.end || '') + 1;
+  const dayElapsed = isCurrentMonth
+    ? daysBetween(activeRange.start || '', todayISO()) + 1
+    : isPastMonth
+      ? daysInMonth
+      : 0;
   const daysLeft = isCurrentMonth
     ? Math.max(1, daysInMonth - dayElapsed + 1)
     : isPastMonth
@@ -252,12 +260,10 @@ function renderSafeToSpend(totalIn, totalOut) {
   const timePct = Math.round((dayElapsed / daysInMonth) * 100);
 
   const upcomingBills = (state.bills || [])
-    .filter(
-      (b) =>
-        b.type === 'expense' &&
-        b.lastLoggedMonth !== ui.selectedMonth &&
-        isBillDueInMonth(b, ui.selectedMonth)
-    )
+    .filter((b) => {
+      const ym = calendarMonthInCycle(ui.selectedMonth, b.dueDay, state.paydayStartDay || 1);
+      return b.type === 'expense' && b.lastLoggedMonth !== ym && isBillDueInMonth(b, ym);
+    })
     .reduce((s, b) => s + billAmountPrimary(state, b), 0);
 
   const committedOut = totalOut + (isPastMonth ? 0 : upcomingBills);
@@ -582,7 +588,7 @@ export function bindOverviewEvents({ openTxModal, renderLedgerTab }) {
         tags: parsed.tags,
       };
       store.state.transactions.push(entry);
-      if (store.ui.selectedMonth !== 'ALL') store.ui.selectedMonth = monthKeyFromDate(entry.date);
+      store.showCycleOf(entry.date);
       qlInput.value = '';
       qlPreview.classList.add('hidden');
       store.commit();
@@ -648,7 +654,7 @@ export function bindOverviewEvents({ openTxModal, renderLedgerTab }) {
         tags: [...(p.tags || [])],
       };
       store.state.transactions.push(entry);
-      if (store.ui.selectedMonth !== 'ALL') store.ui.selectedMonth = monthKeyFromDate(entry.date);
+      store.showCycleOf(entry.date);
       store.commit();
       showToast(
         `Logged ${p.label} (${formatMoneyIn(entry.amount, getWalletCurrency(store.state, walletId))}).`,
@@ -698,7 +704,7 @@ export function bindOverviewEvents({ openTxModal, renderLedgerTab }) {
     const col = target.closest('[data-jump-month]');
     if (col) {
       store.ui.periodMode = 'month';
-      store.ui.selectedMonth = col.getAttribute('data-jump-month') || todayISO().slice(0, 7);
+      store.ui.selectedMonth = col.getAttribute('data-jump-month') || store.cycleMonth();
       store.notify();
     }
   });

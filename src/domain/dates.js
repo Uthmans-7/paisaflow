@@ -16,6 +16,16 @@ export function isoFromDateObj(d) {
 }
 
 /**
+ * Whole days from one ISO date to another.
+ * @param {string} fromIso
+ * @param {string} toIso
+ * @returns {number}
+ */
+export function daysBetween(fromIso, toIso) {
+  return Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 86400000);
+}
+
+/**
  * Today's date in YYYY-MM-DD format.
  * @param {Date} [now]
  * @returns {string}
@@ -99,6 +109,29 @@ export function getMonthCycleBounds(ym, paydayStart = 1) {
     end: isoFromDateObj(endDate),
     label: `${fmtShort(startDate)} – ${fmtShort(endDate)}`,
   };
+}
+
+/**
+ * The month whose payday cycle contains a date. With payday on the 25th, 26 Dec belongs to
+ * the January cycle (25 Dec to 24 Jan).
+ * @param {string} dateStr
+ * @param {number} [paydayStart=1]
+ * @returns {string}
+ */
+export function cycleMonthFor(dateStr, paydayStart = 1) {
+  const ym = monthKeyFromDate(dateStr);
+  return paydayStart > 1 && Number(dateStr.slice(8, 10)) >= paydayStart ? shiftMonth(ym, 1) : ym;
+}
+
+/**
+ * The calendar month in which a day of the month falls within a payday cycle.
+ * @param {string} cycleYm
+ * @param {number} day
+ * @param {number} [paydayStart=1]
+ * @returns {string}
+ */
+export function calendarMonthInCycle(cycleYm, day, paydayStart = 1) {
+  return paydayStart > 1 && day >= paydayStart ? shiftMonth(cycleYm, -1) : cycleYm;
 }
 
 /**

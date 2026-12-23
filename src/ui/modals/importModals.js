@@ -403,7 +403,7 @@ export function bindImportModalEvents() {
     );
     store.state.paydayStartDay = dayNum;
     store.ui.periodMode = 'month';
-    if (store.ui.selectedMonth === 'ALL') store.ui.selectedMonth = todayISO().slice(0, 7);
+    store.ui.selectedMonth = store.cycleMonth();
     closeModal('period-modal');
     store.commit(false);
     showToast(
@@ -729,7 +729,7 @@ export function bindImportModalEvents() {
       store.ui.periodMode = p;
       if (p === 'all') store.ui.selectedMonth = 'ALL';
       else if (p === 'month' && store.ui.selectedMonth === 'ALL') {
-        store.ui.selectedMonth = todayISO().slice(0, 7);
+        store.ui.selectedMonth = store.cycleMonth();
       }
       closeModal('period-modal');
       store.notify();
