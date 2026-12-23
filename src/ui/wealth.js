@@ -21,6 +21,7 @@ import { renderNetWorthChart } from './charts.js';
 import {
   closeModal,
   escapeHTML,
+  moneyText,
   openModal,
   removeWithUndo,
   showToast,
@@ -127,7 +128,7 @@ function renderAssetsAndDebtsGrids() {
               <div class="item-top">
                 <div>
                   <div class="item-title">${escapeHTML(d.name)}</div>
-                  <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${escapeHTML(formatMoney(state, d.minPayment))}/mo${monthsEst ? ` &middot; ~${monthsEst}m` : ''}</div>
+                  <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${moneyText(formatMoney(state, d.minPayment))}/mo${monthsEst ? ` &middot; ~${monthsEst}m` : ''}</div>
                 </div>
                 <div class="item-actions">
                   <strong class="money-val text-out">-${escapeHTML(formatMoney(state, d.balance))}</strong>
@@ -180,7 +181,7 @@ function renderGoalsGrid() {
           <div class="bar-track">
             <div class="bar-fill ${pct >= 100 ? 'in' : 'time'}" style="width: ${pct}%"></div>
           </div>
-          <div class="kpi-meta">${escapeHTML(paceText)}</div>
+          <div class="kpi-meta">${moneyText(paceText)}</div>
           <div class="wallet-actions">
             <button class="btn-secondary btn-sm" data-contrib-goal="${escapeHTML(g.id)}" type="button">+ Contribute</button>
             <button class="btn-ghost btn-sm" data-edit-goal="${escapeHTML(g.id)}" type="button">Edit</button>
@@ -300,8 +301,9 @@ export function openGoalContribModal(goalId) {
   if (!g) return;
   /** @type {HTMLFormElement} */ (document.getElementById('goal-contrib-form')).reset();
   /** @type {HTMLInputElement} */ (document.getElementById('goal-contrib-id')).value = g.id;
-  document.getElementById('goal-contrib-desc').textContent =
-    `Adding toward "${g.name}" (${formatMoney(store.state, g.saved)} of ${formatMoney(store.state, g.target)}).`;
+  document.getElementById('goal-contrib-desc').innerHTML = moneyText(
+    `Adding toward "${g.name}" (${formatMoney(store.state, g.saved)} of ${formatMoney(store.state, g.target)}).`
+  );
   const wSel = document.getElementById('goal-contrib-wallet');
   wSel.innerHTML =
     `<option value="none">Track progress only (don't move wallets)</option>` +
@@ -374,7 +376,7 @@ export function renderPayoffComparison() {
         <strong>Avalanche (Highest APR First)</strong>
         <div>Debt-free in <strong>${aval.months} months</strong> (${escapeHTML(fmtDate(aval.months))})</div>
         <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, aval.totalInterest))}</strong></div>
-        <div class="item-sub">${savedInt > 1 ? `Saves ${escapeHTML(formatMoney(state, savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
+        <div class="item-sub">${savedInt > 1 ? `Saves ${moneyText(formatMoney(state, savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
       </div>
     </div>
   `;
@@ -404,7 +406,7 @@ export function renderZakatEstimator() {
     <div class="security-card">
       <div>
         <strong>Estimated Annual Zakat (2.5%)</strong>
-        <div class="item-sub">${z.eligible ? `Above Nisab (${formatMoney(state, z.nisab)})` : `Below Nisab threshold (${formatMoney(state, z.nisab)})`}</div>
+        <div class="item-sub">${moneyText(z.eligible ? `Above Nisab (${formatMoney(state, z.nisab)})` : `Below Nisab threshold (${formatMoney(state, z.nisab)})`)}</div>
       </div>
       <strong class="money-val ${z.eligible ? 'text-in' : ''}" style="font-size:18px">${escapeHTML(formatMoney(state, z.zakatDue))}</strong>
     </div>
@@ -484,8 +486,9 @@ export function bindWealthEvents() {
       return;
     }
     const { balance, currency } = computeWalletBalances(state)[id];
-    document.getElementById('wallet-move-text').textContent =
-      `"${wallet.name}" has ${formatMoneyIn(balance, currency)} and ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}. Choose a wallet to move them to, so your totals stay right.`;
+    document.getElementById('wallet-move-text').innerHTML = moneyText(
+      `"${wallet.name}" has ${formatMoneyIn(balance, currency)} and ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}. Choose a wallet to move them to, so your totals stay right.`
+    );
     /** @type {HTMLSelectElement} */ (document.getElementById('wallet-move-target')).innerHTML =
       state.wallets
         .filter((w) => w.id !== id)

@@ -179,6 +179,12 @@ kbd {
   transition: filter 160ms ease;
 }
 
+/* Safari can't blur text inside charts, so amounts there are hidden instead */
+.privacy-blur svg .money-val {
+  filter: none;
+  opacity: 0;
+}
+
 .icon-btn.active-toggle {
   background: var(--primary);
   color: var(--primary-fg);

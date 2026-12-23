@@ -33,6 +33,8 @@ import { store } from '../state/store.js';
 import {
   closeModal,
   escapeHTML,
+  moneyText,
+  privateTooltip,
   openModal,
   populateCategorySelect,
   populateWalletSelect,
@@ -77,7 +79,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
                 <div class="item-sub money-val">${escapeHTML(formatMoney(state, u.spent))} of ${escapeHTML(formatMoney(state, u.effectiveLimit))}${u.rolloverBonus > 0 ? ` (incl. +${escapeHTML(formatMoney(state, u.rolloverBonus))} rolled over)` : ''}</div>
               </div>
               <div class="item-actions">
-                <span class="status-pill ${statusCls}">${escapeHTML(statusTxt)}</span>
+                <span class="status-pill ${statusCls}">${moneyText(statusTxt)}</span>
                 <button class="btn-ghost btn-sm" data-delete-budget="${escapeHTML(u.category)}" type="button" title="Remove budget">&times;</button>
               </div>
             </div>
@@ -125,7 +127,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
           const latest = Number(b.amount) || 0;
           if (first > 0 && Math.abs(latest - first) >= 1) {
             const pctDiff = Math.round(((latest - first) / first) * 100);
-            hikePill = `<span class="status-pill ${pctDiff > 0 ? 'over' : 'ok'}" title="Was ${escapeHTML(formatMoneyIn(first, getWalletCurrency(state, b.walletId)))} on ${escapeHTML(hist[0].date)}">${pctDiff > 0 ? '+' : ''}${pctDiff}% price</span>`;
+            hikePill = `<span class="status-pill ${pctDiff > 0 ? 'over' : 'ok'}" title="${privateTooltip(`Was ${formatMoneyIn(first, getWalletCurrency(state, b.walletId))} on ${hist[0].date}`)}">${pctDiff > 0 ? '+' : ''}${pctDiff}% price</span>`;
           }
         }
         const isLongCycle = b.cycle === 'quarterly' || b.cycle === 'yearly';
@@ -143,7 +145,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
             <div class="item-top">
               <div>
                 <div class="item-title">${escapeHTML(b.title)} <span class="wallet-type">${escapeHTML(cycleLabel[b.cycle || 'monthly'] || 'Monthly')}</span> ${hikePill}</div>
-                <div class="item-sub">${escapeHTML(dueText)} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(state, b.walletId))}${escapeHTML(eqMo)}</div>
+                <div class="item-sub">${escapeHTML(dueText)} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(state, b.walletId))}${moneyText(eqMo)}</div>
               </div>
               <div class="item-actions">
                 <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(b.amount, getWalletCurrency(state, b.walletId)))}</strong>

@@ -16,7 +16,7 @@ import {
 import { store } from '../../state/store.js';
 import { decryptBlobToState, encryptStateToBlob, hashPin } from '../../storage/crypto.js';
 import { buildEmptyState, buildSampleState, migrateState } from '../../storage/schema.js';
-import { closeModal, downloadFile, escapeHTML, openModal, showToast } from '../dom.js';
+import { closeModal, downloadFile, escapeHTML, moneyText, openModal, showToast } from '../dom.js';
 
 let pinBuffer = '';
 
@@ -96,7 +96,7 @@ export function openReportModal() {
       <div class="report-kpi">
         <span>True Net Worth</span>
         <strong class="money-val">${escapeHTML(formatMoney(state, r.totalNetWorth))}</strong>
-        <span class="item-sub">Khata net: ${escapeHTML(formatMoney(state, r.openLent - r.openBorrowed, true))}</span>
+        <span class="item-sub">Khata net: ${moneyText(formatMoney(state, r.openLent - r.openBorrowed, true))}</span>
       </div>
     </div>
 

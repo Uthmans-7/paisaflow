@@ -6,6 +6,7 @@
 
 import { todayISO, uid } from '../domain/dates.js';
 import { getCategories } from '../domain/ledger.js';
+import { CURRENCIES } from '../config/constants.js';
 import {
   formatMoney,
   formatMoneyIn,
@@ -26,6 +27,29 @@ export function escapeHTML(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+const SYMBOLS = Object.values(CURRENCIES)
+  .map((c) => c.symbol.replace('$', '\\$'))
+  .join('|');
+const MONEY_PATTERN = new RegExp(`[+-]?(?:${SYMBOLS})\\d[\\d,]*(?:\\.\\d+)?`, 'g');
+
+/**
+ * Escape a sentence for HTML and mark the amounts in it, so that privacy blur hides them.
+ * @param {string} text
+ * @returns {string}
+ */
+export function moneyText(text) {
+  return escapeHTML(text).replace(MONEY_PATTERN, '<span class="money-val">$&</span>');
+}
+
+/**
+ * Tooltips can't be blurred, so amounts in them are left out while privacy blur is on.
+ * @param {string} text
+ * @returns {string}
+ */
+export function privateTooltip(text) {
+  return store.state.privacyBlur ? '' : escapeHTML(text);
 }
 
 /** @type {string[]} ids of the open modals, the top one last */
@@ -149,7 +173,7 @@ function renderToast(msg, undoFn = null) {
   if (!el) return;
   el.innerHTML = '';
   const textSpan = document.createElement('span');
-  textSpan.textContent = msg;
+  textSpan.innerHTML = moneyText(msg);
   el.appendChild(textSpan);
   if (typeof undoFn === 'function') {
     const btn = document.createElement('button');
@@ -296,7 +320,7 @@ export function renderTxRowHTML(tx, inLedger = false) {
   const title = tx.note ? tx.note : label;
   const splitSummary = hasSplits
     ? `<span>&middot;</span><span>${tx.splits
-        .map((s) => `${escapeHTML(s.category)} ${escapeHTML(formatMoneyIn(s.amount, wCur))}`)
+        .map((s) => moneyText(`${s.category} ${formatMoneyIn(s.amount, wCur)}`))
         .join(', ')}</span>`
     : '';
   const tagsHTML = (tx.tags || [])
