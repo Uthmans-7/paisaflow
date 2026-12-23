@@ -333,7 +333,7 @@ export function openTxModal(existingTx = null) {
  */
 export function bindTxModalEvents({ openCategoryModal }) {
   document.getElementById('open-add-btn')?.addEventListener('click', () => openTxModal());
-  document.getElementById('mobile-fab-add')?.addEventListener('click', () => openTxModal());
+  document.getElementById('mobile-add-btn')?.addEventListener('click', () => openTxModal());
   document.getElementById('tx-add-cat-btn')?.addEventListener('click', () => {
     openCategoryModal(currentTxType === 'income' ? 'income' : 'expense');
   });

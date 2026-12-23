@@ -34,7 +34,7 @@ Loaded in strict cascade order via `styles/main.css`:
 | :--- | :--- |
 | `styles/tokens.css` | Light (`:root`) and Dark (`[data-theme="dark"]`) CSS custom properties (colors, surfaces, shadows, radii, fonts). |
 | `styles/base.css` | CSS reset, base typography, buttons, inputs, selects, toast, `.hidden`, privacy blur, touch ergonomics (`overscroll-behavior-y`, `touch-action`). |
-| `styles/layout.css` | `.app-shell`, `.topbar`, banners, tab navigation, grids, footer, mobile nav/FAB base containers. |
+| `styles/layout.css` | `.app-shell`, `.topbar`, banners, tab navigation, grids, footer, mobile nav base containers. |
 | `styles/components.css` | Feature components: Sankey diagram, breakdown bars, ledger rows + swipe shells, wallets, budgets, modals, heatmap, forecast, SMS/CSV tables, PIN overlay, Wave 5 & Phase 2 widgets. |
 | `styles/responsive.css` | Breakpoints (`≤ 860px`, `≤ 720px`, `≤ 540px`): bottom-sheet modals, sticky mobile save footers, 2×2 mobile KPIs, horizontal presets, collapsible Ledger filters, 16px iOS no-zoom inputs. |
 | `styles/print.css` | Clean A4/PDF `@media print` styling for the Monthly Executive Report. |
@@ -43,7 +43,7 @@ Loaded in strict cascade order via `styles/main.css`:
 
 | Layer | Module | Responsibility |
 | :--- | :--- | :--- |
-| **Entry** | `src/main.js` | Bootstraps store subscription, shell navigation (desktop + mobile bottom nav + FAB), keyboard shortcuts (`N`, `P`, `Esc`, PIN keypad), PWA install prompt, and Service Worker registration. |
+| **Entry** | `src/main.js` | Bootstraps store subscription, shell navigation (desktop + mobile bottom nav), keyboard shortcuts (`N`, `P`, `Esc`, PIN keypad), PWA install prompt, and Service Worker registration. |
 | **Config** | `src/config/constants.js` | `STORAGE_KEY`, `SCHEMA_VERSION`, `CURRENCIES`, `DEFAULT_FX_RATES`, `DEFAULT_CATEGORIES`, `KEYWORD_HINTS`. |
 | **Domain** | `src/domain/dates.js` | `uid`, ISO date formatting, month shifting, custom payday cycle bounds (`25th → 24th`), active range resolver (`month`, `30d`, `90d`, `ytd`, `custom`, `all`). |
 | **Domain** | `src/domain/money.js` | Multi-currency conversion (PKR pivot), wallet currency lookup, split category slicing, money & compact formatting, `#tag` parsing. |

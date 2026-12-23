@@ -130,10 +130,10 @@
     z-index: 5;
   }
 
-  /* Sticky Bottom Nav & Floating + FAB */
+  /* Sticky Bottom Nav with the Add button */
   .mobile-bottom-nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     position: fixed;
     left: 0;
     right: 0;
@@ -180,15 +180,11 @@
     border-radius: 50%;
     background: var(--warn);
   }
-  .mobile-fab {
-    display: grid;
-    place-items: center;
-    position: fixed;
-    right: 16px;
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
-    z-index: 41;
-    width: 54px;
-    height: 54px;
+  /* In the bar rather than floating, so that it never covers an amount or a button */
+  .mobile-add-btn {
+    place-self: center;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
     border: 0;
     background: var(--primary);
@@ -196,11 +192,10 @@
     font-size: 26px;
     font-weight: 600;
     line-height: 1;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .mobile-fab:active {
+  .mobile-add-btn:active {
     transform: scale(0.95);
   }
   .toast {
@@ -208,6 +203,11 @@
     right: 12px;
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     justify-content: space-between;
+  }
+  /* Over an open form the message goes to the top, away from the fields and buttons */
+  .modal-backdrop:not(.hidden) ~ .toast {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    bottom: auto;
   }
 }
 

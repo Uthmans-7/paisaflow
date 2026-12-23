@@ -10,7 +10,6 @@
   .toast,
   .pin-overlay,
   .mobile-bottom-nav,
-  .mobile-fab,
   .modal-backdrop:not(#report-modal),
   .no-print {
     display: none !important;

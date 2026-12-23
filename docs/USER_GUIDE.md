@@ -27,7 +27,7 @@ Tap **`🎤`** next to Quick-Log and speak *"chai 250 cash"* or *"groceries 3500
 ### C. 1-Tap Presets
 Tap any pinned chip (*Chai*, *Office Lunch*, *Fuel Refill*) to log instantly with 1 tap. Tap **`+ Preset`** to add your own daily habits.
 
-### D. Full Entry Modal (`+ Add Entry` / Mobile `+` FAB / Keyboard `N`)
+### D. Full Entry Modal (`+ Add Entry` / Mobile `+` in the bottom bar / Keyboard `N`)
 - Tap **`+100`, `+500`, `+1k`, `+5k`** quick-amount chips to build amounts quickly on mobile.
 - **Split Categories:** Toggle *Split across multiple categories* (e.g., Imtiaz supermarket bill split across Groceries + Shopping).
 - **Split with Friend (Auto-Khata):** Toggle *Split with Friend*, enter their name + share (or tap **50% Split**), and PaisaFlow automatically logs a linked *Owes you* Khata IOU.
