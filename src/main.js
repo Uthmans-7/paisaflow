@@ -10,7 +10,13 @@ import { store } from './state/store.js';
 import { buildEmptyState } from './storage/schema.js';
 import { bindBudgetsEvents, renderBudgetsAndBillsTab } from './ui/budgets.js';
 import { bindBackNavigation, scheduleHistorySync } from './ui/backNav.js';
-import { closeModal, duplicateTransaction, showToast } from './ui/dom.js';
+import {
+  closeModal,
+  duplicateTransaction,
+  getOpenModals,
+  requestCloseModal,
+  showToast,
+} from './ui/dom.js';
 import { bindKhataEvents, renderIousTab } from './ui/khata.js';
 import { bindLedgerEvents, renderTransactionsTab } from './ui/ledger.js';
 import { bindMobileExperience, syncThemeColorMeta } from './ui/mobile.js';
@@ -139,7 +145,7 @@ function bindShellEvents() {
   });
   document.querySelectorAll('.modal-backdrop').forEach((bg) => {
     bg.addEventListener('click', (e) => {
-      if (e.target === bg) closeModal(bg.id);
+      if (e.target === bg) requestCloseModal(bg.id);
     });
   });
 
@@ -227,7 +233,8 @@ function bindShellEvents() {
     const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '');
     const hasModal = !!document.querySelector('.modal-backdrop:not(.hidden)');
     if (e.key === 'Escape') {
-      document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
+      const top = getOpenModals().at(-1);
+      if (top) requestCloseModal(top);
     } else if ((e.key === 'n' || e.key === 'N') && !inField && !hasModal) {
       e.preventDefault();
       openTxModal();

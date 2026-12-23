@@ -32,6 +32,26 @@ export function escapeHTML(str) {
 let openModals = [];
 /** @type {() => void} */
 let modalsChanged = () => {};
+/** @type {Map<string, string>} each open modal's field values when it opened */
+const openedValues = new Map();
+/** Calculators, lists and settings: nothing in them is lost by closing. */
+const NO_DRAFT_MODALS = new Set([
+  'payoff-modal',
+  'zakat-modal',
+  'rules-modal',
+  'category-modal',
+  'period-modal',
+  'data-modal',
+]);
+
+/** @param {string} id */
+function fieldValues(id) {
+  /** @type {NodeListOf<HTMLInputElement>} */
+  const fields = document.querySelectorAll(
+    `#${id} :is(input:not([type="file"]), select, textarea)`
+  );
+  return JSON.stringify([...fields].map((f) => (f.type === 'checkbox' ? f.checked : f.value)));
+}
 
 export const getOpenModals = () => [...openModals];
 
@@ -45,13 +65,31 @@ export function openModal(id) {
   document.getElementById(id)?.classList.remove('hidden');
   openModals = [...openModals.filter((m) => m !== id), id];
   modalsChanged();
+  // Some callers fill the form just after opening it, so record its starting values once they finish
+  openedValues.delete(id);
+  Promise.resolve().then(() => openedValues.set(id, fieldValues(id)));
 }
 
 /** @param {string} id */
 export function closeModal(id) {
   document.getElementById(id)?.classList.add('hidden');
   openModals = openModals.filter((m) => m !== id);
+  openedValues.delete(id);
   modalsChanged();
+}
+
+/**
+ * Close a modal by a tap outside, a swipe, Escape or the back button. These are easy to do by
+ * accident, so ask first if the person has typed something that is not saved.
+ * @param {string} id
+ * @returns {boolean} false if the person chose to keep it open
+ */
+export function requestCloseModal(id) {
+  const opened = openedValues.get(id);
+  const typed = opened !== undefined && opened !== fieldValues(id);
+  if (typed && !NO_DRAFT_MODALS.has(id) && !confirm('Discard what you typed?')) return false;
+  closeModal(id);
+  return true;
 }
 
 /**

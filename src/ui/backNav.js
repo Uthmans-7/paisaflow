@@ -6,7 +6,7 @@
  */
 
 import { store } from '../state/store.js';
-import { closeModal, getOpenModals, onModalsChange } from './dom.js';
+import { getOpenModals, onModalsChange, requestCloseModal } from './dom.js';
 
 let scheduled = false;
 let traversing = false;
@@ -23,10 +23,7 @@ const layerCount = () => getOpenModals().length + (store.ui.activeTab === 'overv
  */
 function dismissTopLayer() {
   const modal = getOpenModals().at(-1);
-  if (modal) {
-    closeModal(modal);
-    return true;
-  }
+  if (modal) return requestCloseModal(modal);
   /** @type {HTMLElement | null} */ (
     document.querySelector('.tab-btn[data-tab="overview"]')
   )?.click();
