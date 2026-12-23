@@ -229,6 +229,19 @@ export function removeWithUndo(listKey, id, describe, afterChange = () => {}) {
 }
 
 /**
+ * Remember parts of the state, for an Undo that touches several lists.
+ * @param {string[]} keys
+ * @returns {() => void} puts them back and saves
+ */
+export function snapshotForUndo(keys) {
+  const saved = JSON.stringify(keys.map((k) => store.state[k]));
+  return () => {
+    JSON.parse(saved).forEach((value, i) => (store.state[keys[i]] = value));
+    store.commit();
+  };
+}
+
+/**
  * Delete a transaction by ID with an Undo toast.
  * @param {string} txId
  */

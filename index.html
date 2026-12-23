@@ -732,6 +732,28 @@
     </div>
   </div>
 
+  <!-- MODAL: MOVE A WALLET'S MONEY BEFORE DELETING IT -->
+  <div id="wallet-move-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wallet-move-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="wallet-move-title">Delete Wallet</h2>
+        <button class="icon-btn close-modal" data-close="wallet-move-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="wallet-move-form" class="form-stack">
+        <p id="wallet-move-text" class="panel-desc"></p>
+        <label class="field">
+          <span>Move To</span>
+          <select id="wallet-move-target" class="select" required></select>
+        </label>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="wallet-move-modal" type="button">Cancel</button>
+          <button class="btn-danger" type="submit">Move and Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: SET BUDGET -->
   <div id="budget-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
     <div class="modal-card">

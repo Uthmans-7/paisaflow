@@ -6,7 +6,7 @@
 
 import { DEFAULT_CATEGORIES } from '../config/constants.js';
 import { getActiveDateRange } from './dates.js';
-import { convertCurrency, txAmountPrimary, txCategorySlices } from './money.js';
+import { convertCurrency, roundMoney, txAmountPrimary, txCategorySlices } from './money.js';
 
 /**
  * List available categories for income or expense.
@@ -92,6 +92,77 @@ export function computeWalletBalances(state) {
     info.balancePrimary = convertCurrency(info.balance, info.currency, primaryCur, state?.fxRates);
   });
   return map;
+}
+
+/**
+ * Remove a wallet and move its balance, entries, bills and presets to another one, converting
+ * amounts if the currencies differ. The total money stays the same.
+ * @param {any} state mutated in place
+ * @param {string} fromId
+ * @param {string} toId
+ */
+export function mergeWallet(state, fromId, toId) {
+  const from = state.wallets.find((w) => w.id === fromId);
+  const to = state.wallets.find((w) => w.id === toId);
+  if (!from || !to || from === to) return;
+  const fromBalance = computeWalletBalances(state)[fromId].balance;
+  const toBalance = computeWalletBalances(state)[toId].balance;
+  const fromCur = from.currency || state.currency || 'PKR';
+  const toCur = to.currency || state.currency || 'PKR';
+  /** @param {any} amount */
+  const convert = (amount) =>
+    fromCur === toCur
+      ? Number(amount) || 0
+      : roundMoney(convertCurrency(Number(amount) || 0, fromCur, toCur, state.fxRates));
+
+  // A transfer between the two would become a transfer to itself
+  state.transactions = state.transactions.filter(
+    (t) =>
+      !(
+        t.type === 'transfer' &&
+        [fromId, toId].includes(t.walletId) &&
+        [fromId, toId].includes(t.toWalletId)
+      )
+  );
+  state.transactions.forEach((t) => {
+    if (t.walletId === fromId) {
+      if (t.type === 'transfer' && fromCur !== toCur && !(Number(t.toAmount) > 0)) {
+        // Keep what the other wallet received, now that the sending currency changes
+        const destCur =
+          state.wallets.find((w) => w.id === t.toWalletId)?.currency || state.currency || 'PKR';
+        t.toAmount = convertCurrency(t.amount, fromCur, destCur, state.fxRates);
+      }
+      t.walletId = toId;
+      t.amount = convert(t.amount);
+      if (Array.isArray(t.splits)) {
+        t.splits.forEach((s) => (s.amount = convert(s.amount)));
+        if (fromCur !== toCur && t.splits.length) {
+          t.amount = roundMoney(t.splits.reduce((sum, s) => sum + s.amount, 0));
+        }
+      }
+    }
+    if (t.toWalletId === fromId) {
+      t.toWalletId = toId;
+      if (Number(t.toAmount) > 0) t.toAmount = convert(t.toAmount);
+    }
+  });
+  [...(state.bills || []), ...(state.presets || [])].forEach((x) => {
+    if (x.walletId !== fromId) return;
+    x.walletId = toId;
+    x.amount = convert(x.amount);
+    (x.priceHistory || []).forEach((p) => (p.amount = convert(p.amount)));
+  });
+  (state.ious || []).forEach((x) =>
+    (x.payments || []).forEach((p) => {
+      if (p.walletId === fromId) p.walletId = toId;
+    })
+  );
+  state.wallets = state.wallets.filter((w) => w.id !== fromId);
+
+  // The starting balance takes up whatever is left, so the money adds up exactly
+  const now = computeWalletBalances(state)[toId].balance;
+  const wanted = toBalance + convertCurrency(fromBalance, fromCur, toCur, state.fxRates);
+  to.openingBalance = roundMoney((Number(to.openingBalance) || 0) + wanted - now);
 }
 
 /**

@@ -7,12 +7,19 @@
 
 import { DEFAULT_FX_RATES } from '../config/constants.js';
 import { todayISO, uid } from '../domain/dates.js';
-import { computeWalletBalances } from '../domain/ledger.js';
+import { computeWalletBalances, mergeWallet } from '../domain/ledger.js';
 import { formatMoney, formatMoneyIn, roundMoney } from '../domain/money.js';
 import { computeNetWorthSummary, estimateZakat, simulateDebtPayoff } from '../domain/wealth.js';
 import { store } from '../state/store.js';
 import { renderNetWorthChart } from './charts.js';
-import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
+import {
+  closeModal,
+  escapeHTML,
+  openModal,
+  removeWithUndo,
+  showToast,
+  snapshotForUndo,
+} from './dom.js';
 
 export function renderWalletsTab() {
   const { state } = store;
@@ -435,11 +442,48 @@ export function bindWealthEvents() {
       showToast('You need at least one wallet.');
       return;
     }
-    if (!confirm('Delete this wallet? Existing transactions will keep their history.')) return;
-    store.state.wallets = store.state.wallets.filter((w) => w.id !== id);
+    const { state } = store;
+    const wallet = state.wallets.find((w) => w.id === id);
+    if (!wallet) return;
+    const entries = state.transactions.filter((t) => t.walletId === id || t.toWalletId === id);
+    const inUse =
+      entries.length > 0 ||
+      Number(wallet.openingBalance) !== 0 ||
+      [...state.bills, ...state.presets].some((x) => x.walletId === id);
+    if (!inUse) {
+      const undo = snapshotForUndo(['wallets']);
+      state.wallets = state.wallets.filter((w) => w.id !== id);
+      closeModal('wallet-modal');
+      store.commit();
+      showToast(`Deleted "${wallet.name}".`, undo);
+      return;
+    }
+    const { balance, currency } = computeWalletBalances(state)[id];
+    document.getElementById('wallet-move-text').textContent =
+      `"${wallet.name}" has ${formatMoneyIn(balance, currency)} and ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}. Choose a wallet to move them to, so your totals stay right.`;
+    /** @type {HTMLSelectElement} */ (document.getElementById('wallet-move-target')).innerHTML =
+      state.wallets
+        .filter((w) => w.id !== id)
+        .map((w) => `<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)}</option>`)
+        .join('');
     closeModal('wallet-modal');
+    openModal('wallet-move-modal');
+  });
+
+  document.getElementById('wallet-move-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const { state } = store;
+    const id = /** @type {HTMLInputElement} */ (document.getElementById('wallet-id')).value;
+    const toId = /** @type {HTMLSelectElement} */ (document.getElementById('wallet-move-target'))
+      .value;
+    const from = state.wallets.find((w) => w.id === id);
+    const to = state.wallets.find((w) => w.id === toId);
+    if (!from || !to) return;
+    const undo = snapshotForUndo(['wallets', 'transactions', 'bills', 'presets', 'ious']);
+    mergeWallet(state, id, toId);
+    closeModal('wallet-move-modal');
     store.commit();
-    showToast('Wallet deleted.');
+    showToast(`Moved everything from "${from.name}" to "${to.name}".`, undo);
   });
 
   document.getElementById('fx-form')?.addEventListener('submit', (e) => {

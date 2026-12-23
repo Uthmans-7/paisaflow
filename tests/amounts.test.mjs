@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { getDueRecurringBills, getNextBillDue, isBillDueInMonth } from '../src/domain/budgets.js';
 import { calendarMonthInCycle, cycleMonthFor, getActiveDateRange } from '../src/domain/dates.js';
 import { buildKhataPaymentTx } from '../src/domain/khata.js';
+import { computeWalletBalances, mergeWallet } from '../src/domain/ledger.js';
 import { roundMoney, switchPrimaryCurrency } from '../src/domain/money.js';
 import {
   guessCSVColumns,
@@ -217,5 +218,64 @@ describe('Bug 12: the payday cycle on screen contains today', () => {
     assert.equal(calendarMonthInCycle('2027-01', 28, 25), '2026-12');
     assert.equal(calendarMonthInCycle('2027-01', 5, 25), '2027-01');
     assert.equal(calendarMonthInCycle('2027-01', 28, 1), '2027-01');
+  });
+});
+
+describe('Bug 13: deleting a wallet moves its money instead of losing it', () => {
+  const total = (state) =>
+    Object.values(computeWalletBalances(state)).reduce((s, w) => s + w.balancePrimary, 0);
+  const build = () =>
+    stateWith({
+      wallets: [
+        { id: 'cash', name: 'Cash', currency: 'PKR', openingBalance: 1000 },
+        { id: 'bank', name: 'Bank', currency: 'PKR', openingBalance: 50000 },
+        { id: 'usd', name: 'Payoneer', currency: 'USD', openingBalance: 240 },
+      ],
+      transactions: [
+        { id: '1', type: 'income', amount: 100, walletId: 'usd' },
+        {
+          id: '2',
+          type: 'expense',
+          amount: 30,
+          walletId: 'usd',
+          splits: [{ amount: 10.01 }, { amount: 19.99 }],
+        },
+        { id: '3', type: 'transfer', amount: 50, walletId: 'usd', toWalletId: 'bank' },
+        { id: '4', type: 'transfer', amount: 20, walletId: 'usd', toWalletId: 'cash' },
+        {
+          id: '5',
+          type: 'transfer',
+          amount: 2800,
+          toAmount: 9.9,
+          walletId: 'cash',
+          toWalletId: 'usd',
+        },
+        { id: '6', type: 'expense', amount: 300, walletId: 'cash' },
+      ],
+      bills: [{ id: 'b', amount: 20, walletId: 'usd' }],
+    });
+  for (const [from, to] of [
+    ['usd', 'bank'],
+    ['usd', 'cash'],
+    ['cash', 'bank'],
+    ['bank', 'usd'],
+  ]) {
+    it(`keeps the total when ${from} moves into ${to}`, () => {
+      const state = build();
+      const others = state.wallets.map((w) => w.id).filter((id) => id !== from && id !== to);
+      const before = total(state);
+      const otherBefore = computeWalletBalances(state)[others[0]].balance;
+      mergeWallet(state, from, to);
+      // Half a cent of rounding in a dollar wallet is up to Rs. 1.4
+      assert.ok(Math.abs(total(state) - before) < (to === 'usd' ? 1.5 : 0.01));
+      assert.ok(Math.abs(computeWalletBalances(state)[others[0]].balance - otherBefore) < 0.01);
+      assert.ok(!state.transactions.some((t) => t.walletId === from || t.toWalletId === from));
+    });
+  }
+  it('converts dollar entries and bills to rupees', () => {
+    const state = build();
+    mergeWallet(state, 'usd', 'bank');
+    assert.equal(state.transactions.find((t) => t.id === '1').amount, 27800);
+    assert.equal(state.bills[0].amount, 5560);
   });
 });
