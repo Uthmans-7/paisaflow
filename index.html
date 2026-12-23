@@ -46,12 +46,23 @@
         </select>
 
         <button id="privacy-toggle-btn" class="icon-btn" type="button" title="Blur amounts (Shortcut: P)" aria-label="Toggle privacy blur">👁</button>
+        <button id="lock-now-btn" class="icon-btn hidden" type="button" title="Lock app with PIN" aria-label="Lock app">🔒</button>
         <button id="theme-toggle-btn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
+        <button id="open-report-btn" class="btn-secondary" type="button">Report / PDF</button>
         <button id="install-pwa-btn" class="btn-secondary hidden" type="button">Install App</button>
-        <button id="data-menu-btn" class="btn-secondary" type="button">Backup / CSV</button>
+        <button id="data-menu-btn" class="btn-secondary" type="button">Backup / Security <span id="backup-dot" class="backup-dot hidden" aria-hidden="true"></span></button>
         <button id="open-add-btn" class="btn-primary" type="button">+ Add Entry</button>
       </div>
     </header>
+
+    <!-- Backup Safety Nudge Banner -->
+    <div id="backup-nudge-banner" class="backup-nudge hidden" role="status">
+      <div id="backup-nudge-text" class="demo-banner-text"></div>
+      <div class="demo-banner-actions">
+        <button id="backup-nudge-now-btn" class="btn-primary btn-sm" type="button">Backup Now</button>
+        <button id="backup-nudge-dismiss-btn" class="btn-ghost btn-sm" type="button">Later</button>
+      </div>
+    </div>
 
     <!-- Demo Banner (shown only while sample data is active) -->
     <div id="demo-banner" class="demo-banner hidden" role="status">
@@ -80,6 +91,7 @@
         <section class="quicklog-card" aria-label="Quick log">
           <form id="quicklog-form" class="quicklog-row">
             <input id="quicklog-input" class="input quicklog-input" type="text" placeholder="Quick log: &quot;chai 250 cash&quot;, &quot;fuel 1500 #trip&quot;, or &quot;+freelance 25k bank&quot;" autocomplete="off" />
+            <button id="quick-sms-btn" class="btn-secondary" type="button" title="Paste Bank / JazzCash / EasyPaisa / SadaPay SMS alerts">Paste SMS</button>
             <button class="btn-primary" type="submit">Log</button>
           </form>
           <div id="quicklog-preview" class="quicklog-preview hidden"></div>
@@ -168,6 +180,36 @@
           <div id="trend-chart-container" class="flow-diagram-wrap"></div>
         </section>
 
+        <!-- Spending Calendar Heatmap + 30-Day Cashflow Forecast -->
+        <div class="split-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Spending Calendar Heatmap</h2>
+                <p id="heatmap-subtitle" class="panel-desc">Tap any day to inspect entries. Green days = zero spending.</p>
+              </div>
+              <span id="heatmap-nospend-badge" class="status-pill ok">0 no-spend days</span>
+            </div>
+            <div id="calendar-heatmap-container" class="heatmap-wrap"></div>
+            <div id="heatmap-day-detail" class="heatmap-day-detail hidden"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">30-Day Cashflow Forecast</h2>
+                <p class="panel-desc">Projected wallet runway after upcoming bills &amp; fixed income.</p>
+              </div>
+              <div class="forecast-controls">
+                <span id="forecast-status-pill" class="status-pill ok">Safe runway</span>
+                <button id="forecast-mode-btn" class="btn-ghost btn-sm" type="button" title="Toggle including average daily variable spend">+ Avg Spend: Off</button>
+              </div>
+            </div>
+            <div id="forecast-chart-container" class="flow-diagram-wrap"></div>
+            <div id="forecast-events-list" class="forecast-events-list"></div>
+          </section>
+        </div>
+
         <!-- Two-Column Insights & Breakdowns -->
         <div class="split-grid">
           <section class="panel">
@@ -187,6 +229,7 @@
                 <h2 class="panel-title">Reality Check</h2>
                 <p class="panel-desc">Plain-English summary so nothing sneaks up on you.</p>
               </div>
+              <button id="reality-open-report-btn" class="btn-ghost btn-sm" type="button">Monthly Report &#8594;</button>
             </div>
             <ul id="insights-list" class="insights-list"></ul>
             <div class="divider"></div>
@@ -227,9 +270,10 @@
           <div class="tx-toolbar">
             <div>
               <h2 class="panel-title">Transactions Ledger</h2>
-              <p class="panel-desc">Filter by wallet, category, or #tag — or bulk-import from a CSV statement.</p>
+              <p class="panel-desc">Filter by wallet, category, or #tag — or import from Bank SMS alerts &amp; CSV statements.</p>
             </div>
             <div class="tx-toolbar-actions">
+              <button id="open-sms-modal-btn" class="btn-secondary btn-sm" type="button">Paste SMS</button>
               <button id="open-rules-modal-btn" class="btn-secondary btn-sm" type="button">Auto-Rules</button>
               <button id="open-csv-modal-btn" class="btn-secondary btn-sm" type="button">Import CSV</button>
             </div>
@@ -872,18 +916,86 @@
     </div>
   </div>
 
-  <!-- MODAL: BACKUP / DATA -->
+  <!-- MODAL: SMS / BANK ALERT PASTE PARSER -->
+  <div id="sms-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sms-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="sms-modal-title">Paste Bank / Wallet SMS Alerts</h2>
+        <button class="icon-btn close-modal" data-close="sms-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="form-stack">
+        <p class="panel-desc">Paste 1 or multiple SMS alerts from <strong>JazzCash, EasyPaisa, SadaPay, NayaPay, Meezan, HBL, UBL, Alfalah</strong>, or any bank. PaisaFlow extracts amount, income/expense, wallet, merchant, date, and runs your Auto-Rules.</p>
+        <div class="form-row">
+          <label class="field">
+            <span>Fallback Wallet (if not detected in SMS)</span>
+            <select id="sms-default-wallet" class="select"></select>
+          </label>
+          <div class="field sms-sample-wrap">
+            <span>Quick Test</span>
+            <button id="sms-load-sample-btn" class="btn-secondary btn-sm" type="button">Try Sample Pakistan SMS</button>
+          </div>
+        </div>
+        <label class="field">
+          <span>Paste SMS Alert(s) — separate multiple messages with a blank line</span>
+          <textarea id="sms-input" class="input sms-textarea" rows="5" placeholder="e.g. You spent PKR 1,850.00 at Imtiaz Super Market on 20-Dec-2026 via SadaPay.&#10;&#10;Rs. 2,500 sent to Ali Ahmad via JazzCash."></textarea>
+        </label>
+        <div class="sms-options-row">
+          <label class="checkbox-label">
+            <input id="sms-skip-dups" type="checkbox" checked />
+            <span>Skip duplicates matching Date + Amount + Type</span>
+          </label>
+          <button id="sms-parse-btn" class="btn-secondary btn-sm" type="button">Parse Alerts</button>
+        </div>
+        <div id="sms-preview-summary" class="kpi-meta hidden"></div>
+        <div id="sms-preview-wrap" class="csv-preview-wrap hidden"></div>
+        <div class="modal-footer">
+          <button id="sms-open-rules-btn" class="btn-ghost btn-sm" type="button">Edit Auto-Rules</button>
+          <div class="spacer"></div>
+          <button class="btn-secondary close-modal" data-close="sms-modal" type="button">Cancel</button>
+          <button id="sms-import-confirm-btn" class="btn-primary hidden" type="button">Import Selected</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MONTHLY EXECUTIVE REPORT & PRINT/PDF -->
+  <div id="report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+    <div class="modal-card modal-card-report">
+      <div class="modal-header no-print">
+        <h2 id="report-modal-title">Monthly Financial Report</h2>
+        <button class="icon-btn close-modal" data-close="report-modal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div id="report-printable" class="report-sheet"></div>
+      <div class="modal-footer no-print">
+        <button id="report-copy-btn" class="btn-secondary" type="button">Copy Text Summary</button>
+        <div class="spacer"></div>
+        <button class="btn-secondary close-modal" data-close="report-modal" type="button">Close</button>
+        <button id="report-print-btn" class="btn-primary" type="button">Print / Save PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BACKUP / DATA / SECURITY -->
   <div id="data-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="data-modal-title">Offline Backup &amp; Export</h2>
+        <h2 id="data-modal-title">Offline Backup &amp; Security</h2>
         <button class="icon-btn close-modal" data-close="data-modal" type="button" aria-label="Close">&times;</button>
       </div>
       <div class="data-actions-stack">
-        <p class="panel-desc">Everything stays privately in your browser (`localStorage`). Export a backup anytime before switching browsers or devices.</p>
+        <div id="backup-status-card" class="security-card">
+          <div>
+            <strong>Backup Health</strong>
+            <div id="backup-status-text" class="item-sub">Not backed up yet</div>
+          </div>
+          <span id="backup-status-pill" class="status-pill warn">Action needed</span>
+        </div>
+
+        <p class="panel-desc">Everything stays privately in your browser (<code>localStorage</code>). Download a JSON backup anytime before switching browsers or clearing cache.</p>
         <div class="data-btn-grid">
           <button id="export-json-btn" class="btn-primary" type="button">Download JSON Backup</button>
           <button id="export-csv-btn" class="btn-secondary" type="button">Export Ledger as CSV</button>
+          <button id="data-paste-sms-btn" class="btn-secondary" type="button">Paste Bank SMS</button>
           <button id="data-import-csv-btn" class="btn-secondary" type="button">Import CSV Statement</button>
           <button id="data-open-rules-btn" class="btn-secondary" type="button">Keyword Auto-Rules</button>
           <label class="btn-secondary file-btn">
@@ -892,8 +1004,68 @@
           </label>
           <button id="load-sample-btn" class="btn-secondary" type="button">Reload Sample Data</button>
         </div>
+
+        <div class="divider"></div>
+
+        <!-- Local 4-Digit PIN Lock Settings -->
+        <div class="security-section">
+          <div class="security-card">
+            <div>
+              <strong>Local 4-Digit PIN Lock</strong>
+              <div id="pin-status-text" class="item-sub">Off — anyone on this device can open PaisaFlow</div>
+            </div>
+            <span id="pin-status-pill" class="status-pill warn">Off</span>
+          </div>
+          <form id="pin-setup-form" class="form-stack">
+            <div class="form-row">
+              <label class="field">
+                <span id="pin-new-label">Set 4-Digit PIN</span>
+                <input id="pin-new-input" class="input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Confirm PIN</span>
+                <input id="pin-confirm-input" class="input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" autocomplete="off" />
+              </label>
+            </div>
+            <div class="pin-settings-actions">
+              <button id="pin-save-btn" class="btn-secondary btn-sm" type="submit">Enable PIN Lock</button>
+              <button id="pin-lock-test-btn" class="btn-ghost btn-sm hidden" type="button">Lock Now</button>
+              <button id="pin-remove-btn" class="btn-danger btn-sm hidden" type="button">Remove PIN</button>
+            </div>
+          </form>
+        </div>
+
         <div class="divider"></div>
         <button id="wipe-all-btn" class="btn-danger" type="button">Reset Everything to Empty</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN PIN LOCK OVERLAY -->
+  <div id="pin-lock-overlay" class="pin-overlay hidden" role="dialog" aria-modal="true" aria-label="PaisaFlow PIN Lock">
+    <div class="pin-card">
+      <div class="brand-mark pin-brand-mark" aria-hidden="true">PF</div>
+      <h2 class="pin-title">PaisaFlow Locked</h2>
+      <p id="pin-lock-msg" class="pin-sub">Enter your 4-digit PIN to view your finances</p>
+      <div id="pin-dots" class="pin-dots" aria-hidden="true">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <div class="pin-keypad" role="group" aria-label="PIN keypad">
+        <button type="button" class="pin-key" data-pin-digit="1">1</button>
+        <button type="button" class="pin-key" data-pin-digit="2">2</button>
+        <button type="button" class="pin-key" data-pin-digit="3">3</button>
+        <button type="button" class="pin-key" data-pin-digit="4">4</button>
+        <button type="button" class="pin-key" data-pin-digit="5">5</button>
+        <button type="button" class="pin-key" data-pin-digit="6">6</button>
+        <button type="button" class="pin-key" data-pin-digit="7">7</button>
+        <button type="button" class="pin-key" data-pin-digit="8">8</button>
+        <button type="button" class="pin-key" data-pin-digit="9">9</button>
+        <button type="button" class="pin-key pin-key-muted" data-pin-action="clear">Clear</button>
+        <button type="button" class="pin-key" data-pin-digit="0">0</button>
+        <button type="button" class="pin-key pin-key-muted" data-pin-action="back">&#9003;</button>
       </div>
     </div>
   </div>

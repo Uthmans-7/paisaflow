@@ -1490,12 +1490,508 @@ kbd {
   font-size: 12.5px;
 }
 
+/* Wave 3: Backup Nudge, Calendar Heatmap, 30-Day Forecast, SMS Parser, Report/PDF & PIN Lock */
+.backup-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  margin-left: 5px;
+  vertical-align: middle;
+}
+
+.backup-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  color: var(--text);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+
+/* Spending Calendar Heatmap */
+.heatmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.heatmap-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.heatmap-cell {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 4px;
+  min-height: 52px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  transition: transform 110ms ease, border-color 110ms ease;
+}
+
+.heatmap-cell:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.heatmap-cell.empty {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.heatmap-cell.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--in-soft);
+}
+
+.heatmap-cell.today {
+  border-style: dashed;
+  border-color: var(--primary);
+}
+
+.heatmap-cell.no-spend {
+  background: var(--in-soft);
+  border-color: rgba(36, 92, 73, 0.25);
+}
+
+.heatmap-cell.lvl-1 { background: rgba(182, 73, 53, 0.11); }
+.heatmap-cell.lvl-2 { background: rgba(182, 73, 53, 0.24); }
+.heatmap-cell.lvl-3 { background: rgba(182, 73, 53, 0.40); }
+.heatmap-cell.lvl-4 { background: rgba(182, 73, 53, 0.62); color: #fff; }
+.heatmap-cell.lvl-4 .heatmap-amt { color: #fff; }
+
+.heatmap-day-num {
+  font-weight: 600;
+  line-height: 1;
+}
+
+.heatmap-amt {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.heatmap-in-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--in);
+}
+
+.heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.heatmap-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.heatmap-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  display: inline-block;
+}
+
+.heatmap-day-detail {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.heatmap-day-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+/* 30-Day Cashflow Forecast */
+.forecast-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.forecast-events-list {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.forecast-event-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 12.5px;
+}
+
+.forecast-event-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.forecast-event-date {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.forecast-event-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* SMS Parser */
+.sms-textarea {
+  resize: vertical;
+  min-height: 104px;
+  font-family: inherit;
+  line-height: 1.45;
+}
+
+.sms-sample-wrap {
+  justify-content: flex-end;
+}
+
+.sms-options-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.sms-cell-select {
+  padding: 4px 6px;
+  font-size: 11.5px;
+  min-width: 110px;
+}
+
+/* Monthly Executive Report & Print/PDF */
+.modal-card-report {
+  max-width: 760px;
+}
+
+.report-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.report-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--border);
+}
+
+.report-title {
+  margin: 0;
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.report-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.report-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.report-kpi {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.report-kpi span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.report-kpi strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-section-title {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.report-leaks-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.report-leak-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-rank {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--out);
+}
+
+.report-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Security & PIN Lock */
+.security-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.security-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+
+.pin-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pin-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.pin-card {
+  width: 100%;
+  max-width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 28px 24px;
+  box-shadow: var(--shadow-md);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.pin-brand-mark {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+
+.pin-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.pin-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pin-dots {
+  display: flex;
+  gap: 14px;
+  margin: 8px 0 10px;
+}
+
+.pin-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: transparent;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.pin-dot.filled {
+  background: var(--primary);
+  border-color: var(--primary);
+  transform: scale(1.1);
+}
+
+.pin-dot.error {
+  border-color: var(--out);
+  background: var(--out);
+}
+
+.pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.pin-key {
+  height: 50px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 100ms ease, transform 80ms ease;
+}
+
+.pin-key:hover {
+  background: var(--surface-hover);
+}
+
+.pin-key:active {
+  transform: scale(0.96);
+}
+
+.pin-key-muted {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Print / Save as PDF clean statement layout */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .app-shell,
+  .toast,
+  .pin-overlay,
+  .modal-backdrop:not(#report-modal),
+  .no-print {
+    display: none !important;
+  }
+  #report-modal {
+    position: static !important;
+    display: block !important;
+    background: transparent !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+  }
+  #report-modal .modal-card-report {
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .privacy-blur .money-val {
+    filter: none !important;
+  }
+}
+
 /* Responsive */
 @media (max-width: 860px) {
-  .kpi-strip {
+  .kpi-strip, .report-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .split-grid, .safe-strip {
+  .split-grid, .safe-strip, .report-two-col, .report-leaks-grid {
     grid-template-columns: 1fr;
   }
   .filter-bar, .filter-bar-5 {
@@ -1507,7 +2003,7 @@ kbd {
   .app-shell {
     padding: 14px 12px 36px;
   }
-  .kpi-strip, .kpi-strip-2, .form-row, .filter-bar, .filter-bar-5, .data-btn-grid {
+  .kpi-strip, .kpi-strip-2, .form-row, .filter-bar, .filter-bar-5, .data-btn-grid, .report-kpi-grid {
     grid-template-columns: 1fr;
   }
   .topbar-controls {
@@ -1516,5 +2012,9 @@ kbd {
   }
   .tx-dup-btn {
     opacity: 0.78;
+  }
+  .heatmap-cell {
+    min-height: 44px;
+    padding: 4px 2px;
   }
 }

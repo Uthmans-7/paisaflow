@@ -251,6 +251,9 @@
         { id: uid(), keyword: 'indrive', type: 'expense', category: 'Transport & Fuel' },
         { id: uid(), keyword: 'upwork', type: 'income', category: 'Freelance' },
       ],
+      pinHash: '',
+      lastBackupAt: '',
+      unsavedChanges: 0,
     };
   }
 
@@ -275,6 +278,9 @@
       ious: [],
       goals: [],
       rules: [],
+      pinHash: '',
+      lastBackupAt: '',
+      unsavedChanges: 0,
     };
   }
 
@@ -291,6 +297,9 @@
     if (!Array.isArray(s.goals)) s.goals = [];
     if (!Array.isArray(s.rules)) s.rules = [];
     if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
+    if (typeof s.pinHash !== 'string') s.pinHash = '';
+    if (typeof s.lastBackupAt !== 'string') s.lastBackupAt = '';
+    if (typeof s.unsavedChanges !== 'number') s.unsavedChanges = 0;
     s.transactions.forEach((t) => {
       if (!Array.isArray(t.tags)) t.tags = [];
       if (t.splits && !Array.isArray(t.splits)) delete t.splits;
@@ -310,6 +319,24 @@
       return tx.splits.map((s) => ({ category: s.category || 'Uncategorized', amount: Number(s.amount) || 0 }));
     }
     return [{ category: tx.category || 'Uncategorized', amount: Number(tx.amount) || 0 }];
+  }
+
+  async function hashPin(pin) {
+    const clean = String(pin || '').trim();
+    const payload = `paisaflow_pin_v1::${clean}`;
+    if (window.crypto && window.crypto.subtle) {
+      const buf = new TextEncoder().encode(payload);
+      const digest = await window.crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+    let h = 2166136261;
+    for (let i = 0; i < payload.length; i++) {
+      h ^= payload.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'fnv_' + (h >>> 0).toString(16);
   }
 
   function parseCSV(text) {
@@ -382,6 +409,12 @@
   let userPickedCategory = false;
   let csvParsedHeaders = [];
   let csvParsedRows = [];
+  let selectedHeatmapDate = '';
+  let forecastIncludeAvgSpend = false;
+  let backupNudgeDismissed = false;
+  let smsParsedEntries = [];
+  let pinBuffer = '';
+  const PIN_SESSION_KEY = 'paisaflow_pin_unlocked';
 
   function loadState() {
     try {
@@ -401,7 +434,10 @@
     }
   }
 
-  function saveState() {
+  function saveState(markDirty = true) {
+    if (markDirty && !state.isDemo) {
+      state.unsavedChanges = (Number(state.unsavedChanges) || 0) + 1;
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
@@ -698,6 +734,7 @@
     renderWalletsTab();
     renderBudgetsAndBillsTab(periodTxs);
     renderIousTab();
+    renderBackupAndSecurityUI();
   }
 
   function renderOverview(periodTxs) {
@@ -748,6 +785,8 @@
     renderSafeToSpend(totalIn, totalOut);
     renderFlowSVG(inByCat, outByCat, totalIn, totalOut);
     renderSixMonthTrend();
+    renderSpendingHeatmap();
+    renderCashflowForecast(totalBalance);
     renderBreakdownList('expense-breakdown-list', outByCat, totalOut, 'out', 'No expenses recorded for this period.');
     renderBreakdownList('income-breakdown-list', inByCat, totalIn, 'in', 'No income recorded for this period.');
     renderInsights(inByCat, outByCat, totalIn, totalOut, openLent, openBorrowed);
@@ -2112,6 +2151,780 @@
   }
 
   // ============================================================
+  // WAVE 3: HEATMAP, 30-DAY FORECAST, SMS PARSER, REPORT & PIN
+  // ============================================================
+
+  function formatCompact(val) {
+    const n = Number(val) || 0;
+    const sign = n < 0 ? '-' : '';
+    const abs = Math.abs(n);
+    if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+    if (abs >= 1e3) return `${sign}${Math.round(abs / 1e3)}k`;
+    return `${sign}${Math.round(abs)}`;
+  }
+
+  function formatDateHeading(iso) {
+    if (!iso) return '';
+    const d = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function renderSpendingHeatmap() {
+    const wrap = document.getElementById('calendar-heatmap-container');
+    const detailWrap = document.getElementById('heatmap-day-detail');
+    const badgeEl = document.getElementById('heatmap-nospend-badge');
+    const subEl = document.getElementById('heatmap-subtitle');
+    if (!wrap) return;
+
+    const targetYm = selectedMonth === 'ALL' ? todayISO().slice(0, 7) : selectedMonth;
+    const [y, m] = targetYm.split('-').map(Number);
+    const daysInMonth = new Date(y, m, 0).getDate();
+    const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const todayStr = todayISO();
+
+    const dayMap = {};
+    state.transactions.forEach((t) => {
+      if (monthKeyFromDate(t.date) !== targetYm) return;
+      const d = t.date;
+      if (!dayMap[d]) dayMap[d] = { out: 0, inAmt: 0, txs: [] };
+      if (t.type === 'expense') dayMap[d].out += Number(t.amount) || 0;
+      else if (t.type === 'income') dayMap[d].inAmt += Number(t.amount) || 0;
+      dayMap[d].txs.push(t);
+    });
+
+    const dailyOuts = Object.values(dayMap)
+      .map((x) => x.out)
+      .filter((v) => v > 0);
+    const maxOut = dailyOuts.length ? Math.max(...dailyOuts) : 0;
+
+    let noSpendCount = 0;
+    const cells = [];
+    for (let b = 0; b < firstDow; b++) {
+      cells.push('<div class="heatmap-cell empty" aria-hidden="true"></div>');
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${targetYm}-${String(d).padStart(2, '0')}`;
+      const info = dayMap[iso] || { out: 0, inAmt: 0, txs: [] };
+      const isFuture = iso > todayStr;
+      const isToday = iso === todayStr;
+
+      let cls = 'heatmap-cell';
+      if (info.out > 0 && maxOut > 0) {
+        const ratio = info.out / maxOut;
+        cls += ratio > 0.72 ? ' lvl-4' : ratio > 0.45 ? ' lvl-3' : ratio > 0.2 ? ' lvl-2' : ' lvl-1';
+      } else if (!isFuture) {
+        cls += ' no-spend';
+        noSpendCount += 1;
+      }
+      if (isToday) cls += ' today';
+      if (selectedHeatmapDate === iso) cls += ' selected';
+
+      const amtText = info.out > 0 ? formatCompact(info.out) : !isFuture ? '0' : '';
+      cells.push(`
+        <button type="button" class="${cls}" data-heatmap-day="${iso}" title="${escapeHTML(iso)}: Spent ${escapeHTML(formatMoney(info.out))}${info.inAmt > 0 ? `, In ${escapeHTML(formatMoney(info.inAmt))}` : ''}">
+          ${info.inAmt > 0 ? '<span class="heatmap-in-dot" title="Income recorded"></span>' : ''}
+          <span class="heatmap-day-num">${d}</span>
+          <span class="heatmap-amt money-val">${escapeHTML(amtText)}</span>
+        </button>
+      `);
+    }
+
+    if (badgeEl) {
+      badgeEl.textContent = `${noSpendCount} no-spend ${noSpendCount === 1 ? 'day' : 'days'}`;
+      badgeEl.className = 'status-pill ' + (noSpendCount >= 8 ? 'ok' : noSpendCount >= 3 ? 'warn' : 'over');
+    }
+    if (subEl) {
+      subEl.textContent =
+        selectedMonth === 'ALL'
+          ? `Showing ${formatMonthLabel(targetYm)}. Tap any day to inspect entries.`
+          : `Tap any day in ${formatMonthLabel(targetYm)} to inspect entries. Green = zero spend.`;
+    }
+
+    wrap.innerHTML = `
+      <div class="heatmap-weekdays">
+        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+      </div>
+      <div class="heatmap-grid">${cells.join('')}</div>
+      <div class="heatmap-legend">
+        <span><span class="dot dot-in" style="margin-right:4px"></span>Green dot = Income day</span>
+        <span class="heatmap-swatches">
+          <span>No-spend</span>
+          <i class="heatmap-swatch" style="background:var(--in-soft)"></i>
+          <i class="heatmap-swatch" style="background:rgba(182,73,53,0.11)"></i>
+          <i class="heatmap-swatch" style="background:rgba(182,73,53,0.24)"></i>
+          <i class="heatmap-swatch" style="background:rgba(182,73,53,0.40)"></i>
+          <i class="heatmap-swatch" style="background:rgba(182,73,53,0.62)"></i>
+          <span>Heavy</span>
+        </span>
+      </div>
+    `;
+
+    if (detailWrap) {
+      if (selectedHeatmapDate && monthKeyFromDate(selectedHeatmapDate) === targetYm) {
+        const info = dayMap[selectedHeatmapDate] || { out: 0, inAmt: 0, txs: [] };
+        detailWrap.classList.remove('hidden');
+        detailWrap.innerHTML = `
+          <div class="heatmap-day-header">
+            <strong>${escapeHTML(formatDateHeading(selectedHeatmapDate))} &middot; Spent <span class="text-out money-val">${escapeHTML(formatMoney(info.out))}</span>${info.inAmt > 0 ? ` &middot; In <span class="text-in money-val">${escapeHTML(formatMoney(info.inAmt))}</span>` : ''}</strong>
+            <button type="button" class="inline-link-btn" data-add-on-day="${selectedHeatmapDate}">+ Add on this day</button>
+          </div>
+          ${info.txs.length ? info.txs.map(renderTxRowHTML).join('') : '<div class="item-sub">Clean zero-spend day! No transactions recorded.</div>'}
+        `;
+      } else {
+        detailWrap.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderCashflowForecast(currentTotalBalance) {
+    const chartEl = document.getElementById('forecast-chart-container');
+    const eventsEl = document.getElementById('forecast-events-list');
+    const pillEl = document.getElementById('forecast-status-pill');
+    const modeBtn = document.getElementById('forecast-mode-btn');
+    if (!chartEl || !eventsEl) return;
+
+    if (modeBtn) {
+      modeBtn.textContent = `+ Avg Spend: ${forecastIncludeAvgSpend ? 'On' : 'Off'}`;
+    }
+
+    // Estimate average daily discretionary expense from current month (excluding fixed tag)
+    const curYm = todayISO().slice(0, 7);
+    const now = new Date();
+    const elapsedDays = Math.max(1, now.getDate());
+    const curMonthVarOut = state.transactions
+      .filter((t) => t.type === 'expense' && monthKeyFromDate(t.date) === curYm && !(t.tags || []).includes('fixed'))
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const avgDailyVar = curMonthVarOut / elapsedDays;
+
+    const points = [];
+    const upcomingEvents = [];
+    let running = Number(currentTotalBalance) || 0;
+
+    for (let offset = 0; offset <= 30; offset++) {
+      const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      const ym = iso.slice(0, 7);
+      const dayOfMonth = dt.getDate();
+
+      if (offset > 0) {
+        if (forecastIncludeAvgSpend && avgDailyVar > 0) {
+          running -= avgDailyVar;
+        }
+        (state.bills || []).forEach((b) => {
+          const daysInM = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+          const effectiveDue = Math.min(Number(b.dueDay) || 1, daysInM);
+          if (effectiveDue === dayOfMonth && b.lastLoggedMonth !== ym) {
+            const delta = b.type === 'income' ? Number(b.amount) || 0 : -(Number(b.amount) || 0);
+            running += delta;
+            upcomingEvents.push({
+              date: iso,
+              shortDate: dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+              title: b.title,
+              type: b.type,
+              delta,
+              balanceAfter: running,
+            });
+          }
+        });
+      }
+
+      points.push({
+        offset,
+        iso,
+        shortLabel: dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        balance: running,
+      });
+    }
+
+    const minBal = Math.min(...points.map((p) => p.balance));
+    const maxBal = Math.max(...points.map((p) => p.balance));
+    const endBal = points[points.length - 1].balance;
+
+    if (pillEl) {
+      if (minBal < 0) {
+        pillEl.textContent = 'Shortfall risk';
+        pillEl.className = 'status-pill over';
+      } else if (minBal < currentTotalBalance * 0.25 && currentTotalBalance > 0) {
+        pillEl.textContent = 'Tight cushion';
+        pillEl.className = 'status-pill warn';
+      } else {
+        pillEl.textContent = 'Safe runway';
+        pillEl.className = 'status-pill ok';
+      }
+    }
+
+    const W = 520;
+    const H = 175;
+    const padL = 54;
+    const padR = 16;
+    const padT = 20;
+    const padB = 30;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const lowBound = Math.min(minBal, 0);
+    const highBound = Math.max(maxBal, lowBound + 1);
+    const range = Math.max(highBound - lowBound, 1);
+
+    const xOf = (idx) => padL + (idx / 30) * plotW;
+    const yOf = (val) => padT + plotH - ((val - lowBound) / range) * plotH;
+
+    const coords = points.map((p, i) => ({ ...p, x: xOf(i), y: yOf(p.balance) }));
+    const lineD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+    const areaD = `${lineD} L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+    const zeroY = yOf(0);
+    const strokeCol = minBal < 0 ? 'var(--out)' : 'var(--in)';
+    const fillCol = minBal < 0 ? 'var(--out)' : 'var(--in)';
+
+    const tickIdx = [0, 10, 20, 30];
+    const xLabels = tickIdx
+      .map(
+        (idx) =>
+          `<text x="${coords[idx].x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--text-muted)">${escapeHTML(idx === 0 ? 'Today' : coords[idx].shortLabel)}</text>`
+      )
+      .join('');
+
+    chartEl.innerHTML = `
+      <svg class="flow-svg" style="min-width:340px" viewBox="0 0 ${W} ${H}" role="img" aria-label="30-day projected wallet balance">
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--border)" stroke-dasharray="3 3" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" />
+        ${minBal < 0 ? `<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}" stroke="var(--out)" stroke-dasharray="4 3" stroke-opacity="0.7" />` : ''}
+        <path d="${areaD}" fill="${fillCol}" fill-opacity="0.12"></path>
+        <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+        <circle cx="${coords[0].x.toFixed(1)}" cy="${coords[0].y.toFixed(1)}" r="3.5" fill="${strokeCol}"></circle>
+        <circle cx="${coords[30].x.toFixed(1)}" cy="${coords[30].y.toFixed(1)}" r="4" fill="${strokeCol}"></circle>
+        <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${escapeHTML(formatCompact(highBound))}</text>
+        <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${escapeHTML(formatCompact(lowBound))}</text>
+        ${xLabels}
+      </svg>
+      <div class="tx-summary-bar" style="margin:6px 0 0">
+        <span>Now: <strong class="money-val">${escapeHTML(formatMoney(currentTotalBalance))}</strong></span>
+        <span>30d Low: <strong class="money-val ${minBal < 0 ? 'text-out' : ''}">${escapeHTML(formatMoney(minBal))}</strong></span>
+        <span>In 30 Days: <strong class="money-val ${endBal >= currentTotalBalance ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(endBal))}</strong></span>
+        ${forecastIncludeAvgSpend ? `<span>Incl. ${escapeHTML(formatMoney(avgDailyVar))}/day avg spend</span>` : ''}
+      </div>
+    `;
+
+    if (upcomingEvents.length === 0) {
+      eventsEl.innerHTML = `<div class="item-sub">No unlogged recurring bills or salaries scheduled in the next 30 days. Add them in <strong>Budgets &amp; Bills</strong> to forecast automatically.</div>`;
+    } else {
+      eventsEl.innerHTML = upcomingEvents
+        .slice(0, 5)
+        .map(
+          (ev) => `
+          <div class="forecast-event-row">
+            <div class="forecast-event-left">
+              <span class="forecast-event-date">${escapeHTML(ev.shortDate)}</span>
+              <strong>${escapeHTML(ev.title)}</strong>
+            </div>
+            <div class="forecast-event-right">
+              <span class="money-val ${ev.delta >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(ev.delta, true))}</span>
+              <span class="item-sub money-val">&#8594; ${escapeHTML(formatMoney(ev.balanceAfter))}</span>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+  }
+
+  // Pakistan Bank & Wallet SMS Alert Parser
+  function parseSingleBankSMS(rawMsg, fallbackWalletId) {
+    const text = String(rawMsg || '').replace(/\s+/g, ' ').trim();
+    if (text.length < 8) return null;
+
+    // Extract amount (supports PKR 1,850.00 / Rs. 2,500 / Rs 500 / 1500 PKR / USD 40)
+    const amtMatch =
+      text.match(/(?:PKR|Rs\.?|USD|\$|EUR|€|GBP|£|AED|INR|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i) ||
+      text.match(/([0-9][0-9,]*(?:\.\d{1,2})?)\s*(?:PKR|Rs\.?|rupees)/i);
+    if (!amtMatch) return null;
+    const amount = parseFloat(amtMatch[1].replace(/,/g, ''));
+    if (!amount || amount <= 0) return null;
+
+    // Determine Income vs Expense
+    const creditRe = /\b(received|credited|deposited|credit of|cashback|refund|salary|incoming|added to your|transferred to your|cr\b)/i;
+    const debitRe = /\b(debited|spent|paid|sent|transferred|withdrawn|withdrawal|purchase|deducted|charged|bill payment|debit of|payment of|dr\b)/i;
+    let type = 'expense';
+    if (creditRe.test(text) && !/\b(sent|paid|debited|spent|withdrawn|deducted|charged)\b/i.test(text)) {
+      type = 'income';
+    } else if (creditRe.test(text) && !debitRe.test(text)) {
+      type = 'income';
+    }
+
+    // Parse date if embedded in SMS
+    let date = todayISO();
+    const dm1 = text.match(/\b(\d{4}[-/]\d{1,2}[-/]\d{1,2})\b/);
+    const dm2 = text.match(/\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b/);
+    const dm3 = text.match(/\b(\d{1,2}[\s-](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s-,]*\d{2,4})\b/i);
+    const dm4 = text.match(/\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4})\b/i);
+    const rawDate = dm1?.[1] || dm3?.[1] || dm4?.[1] || dm2?.[1];
+    if (rawDate) {
+      const fixed2yr = rawDate.replace(/([-/\s])(\d{2})$/, '$120$2');
+      date = normalizeCSVDate(fixed2yr);
+    }
+
+    // Match wallet by brand keyword inside SMS
+    let walletId = fallbackWalletId || state.wallets[0]?.id;
+    const lower = text.toLowerCase();
+    const brandHints = ['sadapay', 'nayapay', 'easypaisa', 'jazzcash', 'meezan', 'hbl', 'ubl', 'alfalah', 'mcb', 'faysal', 'askari', 'scb', 'bank', 'cash', 'atm', 'card'];
+    for (const hint of brandHints) {
+      if (lower.includes(hint)) {
+        const hit = state.wallets.find(
+          (w) =>
+            w.name.toLowerCase().includes(hint) ||
+            (hint === 'bank' && w.type === 'Bank') ||
+            ((hint === 'jazzcash' || hint === 'easypaisa' || hint === 'sadapay' || hint === 'nayapay') && w.type === 'Mobile Wallet') ||
+            (hint === 'atm' && w.type === 'Bank')
+        );
+        if (hit) {
+          walletId = hit.id;
+          break;
+        }
+      }
+    }
+
+    // Extract merchant / counterparty / description
+    let note = '';
+    const merchantMatch =
+      text.match(/\b(?:at|to|from|for|merchant[:\s])\s+([A-Za-z0-9&'.\- ]{2,46}?)(?=\s+(?:on\b|via\b|using\b|with\b|avl\b|bal\b|balance\b|tid\b|ref\b|trx\b|your\b|a\/c\b|account\b|\(\d)|[.,;\n]|$)/i);
+    if (merchantMatch && merchantMatch[1]) {
+      note = merchantMatch[1].trim().replace(/^(?:your|the|a|an)\s+/i, '');
+    }
+    if (!note || note.length < 2) {
+      if (/atm|withdraw/i.test(text)) note = 'ATM Withdrawal';
+      else if (/bill/i.test(text)) note = 'Utility Bill Payment';
+      else if (/ibft|raast/i.test(text)) note = type === 'income' ? 'Raast / IBFT Received' : 'Raast / IBFT Transfer';
+      else note = text.slice(0, 48).trim();
+    }
+    note = note.charAt(0).toUpperCase() + note.slice(1);
+
+    const learned = learnFromNote(`${note} ${text}`, type);
+    const cats = getCategories(type);
+    const category = learned?.category || cats[cats.length - 1] || (type === 'income' ? 'Other Income' : 'Other Expense');
+
+    const isDup = state.transactions.some(
+      (t) => t.date === date && t.type === type && Math.abs(Number(t.amount) - amount) < 0.01
+    );
+
+    return {
+      id: uid(),
+      selected: !isDup,
+      isDup,
+      type,
+      amount,
+      date,
+      walletId,
+      category,
+      note,
+      tags: ['sms'],
+      sourceRule: learned?.source || null,
+    };
+  }
+
+  function parseBankSMSBlock(rawText, fallbackWalletId) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return [];
+    let chunks = trimmed.split(/\n\s*\n+/).map((c) => c.trim()).filter(Boolean);
+    // If user pasted multiple single-line alerts without blank lines, split by newline
+    if (chunks.length === 1 && trimmed.includes('\n')) {
+      const lines = trimmed.split('\n').map((l) => l.trim()).filter(Boolean);
+      const amtLines = lines.filter((l) => /(?:PKR|Rs\.?|USD|AED|EUR|GBP|INR|\d[\d,]*\s*(?:PKR|Rs))/i.test(l));
+      if (amtLines.length >= 2) chunks = lines;
+    }
+    return chunks.map((c) => parseSingleBankSMS(c, fallbackWalletId)).filter(Boolean);
+  }
+
+  function openSmsModal() {
+    populateWalletSelect(document.getElementById('sms-default-wallet'));
+    document.getElementById('sms-input').value = '';
+    document.getElementById('sms-preview-summary').classList.add('hidden');
+    document.getElementById('sms-preview-wrap').classList.add('hidden');
+    document.getElementById('sms-import-confirm-btn').classList.add('hidden');
+    smsParsedEntries = [];
+    openModal('sms-modal');
+  }
+
+  function renderSmsPreview() {
+    const sumEl = document.getElementById('sms-preview-summary');
+    const wrap = document.getElementById('sms-preview-wrap');
+    const btn = document.getElementById('sms-import-confirm-btn');
+    const skipDups = document.getElementById('sms-skip-dups').checked;
+
+    const visible = smsParsedEntries.filter((e) => !(skipDups && e.isDup));
+    if (!smsParsedEntries.length) {
+      sumEl.textContent = 'No recognizable amounts found. Make sure each alert includes PKR / Rs. and an amount.';
+      sumEl.classList.remove('hidden');
+      wrap.classList.add('hidden');
+      btn.classList.add('hidden');
+      return;
+    }
+
+    const dupCount = smsParsedEntries.filter((e) => e.isDup).length;
+    const selectedCount = visible.filter((e) => e.selected).length;
+    sumEl.textContent = `Detected ${smsParsedEntries.length} alert${smsParsedEntries.length === 1 ? '' : 's'}${dupCount ? ` (${dupCount} duplicate${dupCount === 1 ? '' : 's'} ${skipDups ? 'skipped' : 'flagged'})` : ''} — ${selectedCount} selected to import.`;
+    sumEl.classList.remove('hidden');
+
+    if (!visible.length) {
+      wrap.classList.add('hidden');
+      btn.classList.add('hidden');
+      return;
+    }
+
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = `
+      <table class="csv-table">
+        <thead>
+          <tr><th>Use</th><th>Date</th><th>Type</th><th>Amount</th><th>Wallet</th><th>Category</th><th>Merchant / Note</th></tr>
+        </thead>
+        <tbody>
+          ${visible
+            .map((e) => {
+              const catOpts = getCategories(e.type)
+                .map((c) => `<option value="${escapeHTML(c)}" ${c === e.category ? 'selected' : ''}>${escapeHTML(c)}</option>`)
+                .join('');
+              const walOpts = state.wallets
+                .map((w) => `<option value="${escapeHTML(w.id)}" ${w.id === e.walletId ? 'selected' : ''}>${escapeHTML(w.name)}</option>`)
+                .join('');
+              return `
+                <tr>
+                  <td><input type="checkbox" data-sms-toggle="${e.id}" ${e.selected ? 'checked' : ''} /></td>
+                  <td>${escapeHTML(e.date)}</td>
+                  <td>
+                    <select class="select sms-cell-select" data-sms-type="${e.id}">
+                      <option value="expense" ${e.type === 'expense' ? 'selected' : ''}>Expense (-)</option>
+                      <option value="income" ${e.type === 'income' ? 'selected' : ''}>Income (+)</option>
+                    </select>
+                  </td>
+                  <td class="money-val ${e.type === 'income' ? 'text-in' : 'text-out'}">${e.type === 'income' ? '+' : '-'}${escapeHTML(formatMoney(e.amount))}</td>
+                  <td><select class="select sms-cell-select" data-sms-wallet="${e.id}">${walOpts}</select></td>
+                  <td><select class="select sms-cell-select" data-sms-cat="${e.id}">${catOpts}</select></td>
+                  <td>${escapeHTML(e.note)}${e.isDup ? ' <span class="status-pill warn">Dup</span>' : ''}</td>
+                </tr>
+              `;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    `;
+
+    btn.textContent = `Import ${selectedCount} ${selectedCount === 1 ? 'Entry' : 'Entries'}`;
+    btn.classList.toggle('hidden', selectedCount === 0);
+  }
+
+  // Monthly Executive Report & Print/PDF
+  function buildMonthlyReportData() {
+    const targetYm = selectedMonth;
+    const isAll = targetYm === 'ALL';
+    const curTxs = getPeriodTransactions();
+    const curIn = curTxs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
+    const curOut = curTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+    const net = curIn - curOut;
+    const saveRate = curIn > 0 ? Math.round((net / curIn) * 100) : 0;
+
+    const outByCat = groupByCategory(curTxs.filter((t) => t.type === 'expense'));
+    const inByCat = groupByCategory(curTxs.filter((t) => t.type === 'income'));
+    const biggestExpense = curTxs
+      .filter((t) => t.type === 'expense')
+      .sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+
+    // Month-over-Month diff
+    let prevOut = 0;
+    let prevIn = 0;
+    let prevOutMap = {};
+    let prevLabel = '';
+    if (!isAll) {
+      const prevYm = shiftMonth(targetYm, -1);
+      prevLabel = formatMonthLabel(prevYm);
+      const prevTxs = state.transactions.filter((t) => monthKeyFromDate(t.date) === prevYm);
+      prevIn = prevTxs.filter((t) => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
+      prevOut = prevTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+      groupByCategory(prevTxs.filter((t) => t.type === 'expense')).forEach(({ name, amount }) => {
+        prevOutMap[name] = amount;
+      });
+    }
+
+    // No-spend days & daily avg
+    let daysSpan = 30;
+    let noSpendDays = 0;
+    if (!isAll) {
+      const [y, m] = targetYm.split('-').map(Number);
+      const totalD = new Date(y, m, 0).getDate();
+      const todayStr = todayISO();
+      const isCur = targetYm === todayStr.slice(0, 7);
+      daysSpan = isCur ? Math.max(1, new Date().getDate()) : totalD;
+      const spendDates = new Set(curTxs.filter((t) => t.type === 'expense').map((t) => t.date));
+      for (let d = 1; d <= daysSpan; d++) {
+        const iso = `${targetYm}-${String(d).padStart(2, '0')}`;
+        if (!spendDates.has(iso)) noSpendDays += 1;
+      }
+    }
+
+    const walletMap = computeWalletBalances();
+    const totalNetWorth = Object.values(walletMap).reduce((s, x) => s + x.balance, 0);
+    const openLent = state.ious.filter((x) => !x.settled && x.direction === 'lent').reduce((s, x) => s + iouRemaining(x), 0);
+    const openBorrowed = state.ious.filter((x) => !x.settled && x.direction === 'borrowed').reduce((s, x) => s + iouRemaining(x), 0);
+
+    let grade = { label: 'Balanced', cls: 'ok' };
+    if (curIn === 0 && curOut === 0) grade = { label: 'No activity', cls: 'warn' };
+    else if (net < 0) grade = { label: 'Overspent', cls: 'over' };
+    else if (saveRate >= 30) grade = { label: 'Strong Saver', cls: 'ok' };
+    else if (saveRate >= 15) grade = { label: 'Healthy Pace', cls: 'ok' };
+    else grade = { label: 'Tight Margin', cls: 'warn' };
+
+    return {
+      periodLabel: formatMonthLabel(targetYm),
+      isAll,
+      curIn,
+      curOut,
+      net,
+      saveRate,
+      grade,
+      outByCat,
+      inByCat,
+      biggestExpense,
+      prevIn,
+      prevOut,
+      prevOutMap,
+      prevLabel,
+      avgDailySpend: curOut / Math.max(1, daysSpan),
+      noSpendDays,
+      daysSpan,
+      walletMap,
+      totalNetWorth,
+      openLent,
+      openBorrowed,
+    };
+  }
+
+  function openReportModal() {
+    const r = buildMonthlyReportData();
+    const outDeltaPct = r.prevOut > 0 ? Math.round(((r.curOut - r.prevOut) / r.prevOut) * 100) : null;
+    const inDeltaPct = r.prevIn > 0 ? Math.round(((r.curIn - r.prevIn) / r.prevIn) * 100) : null;
+
+    const top3Leaks = r.outByCat.slice(0, 3);
+    const leaksHTML = top3Leaks.length
+      ? top3Leaks
+          .map(({ name: cat, amount: amt }, idx) => {
+            const pct = r.curOut > 0 ? Math.round((amt / r.curOut) * 100) : 0;
+            const prevVal = r.prevOutMap[cat] || 0;
+            const diffStr =
+              !r.isAll && prevVal > 0
+                ? `${amt >= prevVal ? '+' : ''}${Math.round(((amt - prevVal) / prevVal) * 100)}% vs ${r.prevLabel}`
+                : `${pct}% of total spend`;
+            return `
+              <div class="report-leak-card">
+                <span class="report-rank">#${idx + 1} Biggest Outflow</span>
+                <strong>${escapeHTML(cat)}</strong>
+                <div class="money-val text-out" style="font-size:16px;font-weight:700">${escapeHTML(formatMoney(amt))}</div>
+                <span class="item-sub">${escapeHTML(diffStr)}</span>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="item-sub">No expenses recorded in this period.</div>`;
+
+    const catRows = r.outByCat
+      .map(({ name: cat, amount: amt }) => {
+        const pct = r.curOut > 0 ? Math.round((amt / r.curOut) * 100) : 0;
+        return `<tr><td>${escapeHTML(cat)}</td><td class="money-val text-out">${escapeHTML(formatMoney(amt))}</td><td>${pct}%</td></tr>`;
+      })
+      .join('');
+
+    const walletRows = Object.values(r.walletMap)
+      .map(
+        ({ wallet, balance }) =>
+          `<tr><td>${escapeHTML(wallet.name)} <span class="item-sub">(${escapeHTML(wallet.type)})</span></td><td class="money-val" style="font-weight:600">${escapeHTML(formatMoney(balance))}</td></tr>`
+      )
+      .join('');
+
+    const container = document.getElementById('report-printable');
+    container.innerHTML = `
+      <div class="report-header">
+        <div>
+          <h3 class="report-title">PaisaFlow Statement — ${escapeHTML(r.periodLabel)}</h3>
+          <div class="report-meta">Generated locally on ${escapeHTML(todayISO())} &middot; Currency: ${escapeHTML(state.currency)} &middot; 100% Offline</div>
+        </div>
+        <span class="status-pill ${r.grade.cls}">${escapeHTML(r.grade.label)} (${r.saveRate}% saved)</span>
+      </div>
+
+      <div class="report-kpi-grid">
+        <div class="report-kpi">
+          <span>Total Income</span>
+          <strong class="text-in money-val">${escapeHTML(formatMoney(r.curIn))}</strong>
+          <span class="item-sub">${inDeltaPct !== null ? `${inDeltaPct >= 0 ? '+' : ''}${inDeltaPct}% vs ${escapeHTML(r.prevLabel)}` : 'Period inflow'}</span>
+        </div>
+        <div class="report-kpi">
+          <span>Total Expenses</span>
+          <strong class="text-out money-val">${escapeHTML(formatMoney(r.curOut))}</strong>
+          <span class="item-sub">${outDeltaPct !== null ? `${outDeltaPct >= 0 ? '+' : ''}${outDeltaPct}% vs ${escapeHTML(r.prevLabel)}` : 'Period outflow'}</span>
+        </div>
+        <div class="report-kpi">
+          <span>Net Leftover</span>
+          <strong class="money-val ${r.net >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(r.net, true))}</strong>
+          <span class="item-sub">${r.saveRate}% savings rate</span>
+        </div>
+        <div class="report-kpi">
+          <span>Total Wallet Balance</span>
+          <strong class="money-val">${escapeHTML(formatMoney(r.totalNetWorth))}</strong>
+          <span class="item-sub">Khata net: ${escapeHTML(formatMoney(r.openLent - r.openBorrowed, true))}</span>
+        </div>
+      </div>
+
+      <div>
+        <h4 class="report-section-title">Top 3 Money Leaks</h4>
+        <div class="report-leaks-grid">${leaksHTML}</div>
+      </div>
+
+      <div class="tx-summary-bar" style="margin:0">
+        <span>Avg Daily Spend: <strong class="money-val">${escapeHTML(formatMoney(r.avgDailySpend))}</strong></span>
+        ${!r.isAll ? `<span>No-Spend Days: <strong>${r.noSpendDays} / ${r.daysSpan}</strong></span>` : ''}
+        ${r.biggestExpense ? `<span>Biggest Single Expense: <strong class="money-val">${escapeHTML(formatMoney(r.biggestExpense.amount))}</strong> (${escapeHTML(r.biggestExpense.note || r.biggestExpense.category)})</span>` : ''}
+      </div>
+
+      <div class="report-two-col">
+        <div>
+          <h4 class="report-section-title">Where It Went (By Category)</h4>
+          <table class="csv-table">
+            <thead><tr><th>Category</th><th>Amount</th><th>Share</th></tr></thead>
+            <tbody>${catRows || '<tr><td colspan="3">No expenses</td></tr>'}</tbody>
+          </table>
+        </div>
+        <div>
+          <h4 class="report-section-title">Wallet Balances Snapshot</h4>
+          <table class="csv-table">
+            <thead><tr><th>Wallet</th><th>Balance</th></tr></thead>
+            <tbody>${walletRows}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    openModal('report-modal');
+  }
+
+  // Backup Safety Nudge & Local PIN Lock
+  function renderBackupAndSecurityUI() {
+    const dot = document.getElementById('backup-dot');
+    const banner = document.getElementById('backup-nudge-banner');
+    const nudgeText = document.getElementById('backup-nudge-text');
+    const statusText = document.getElementById('backup-status-text');
+    const statusPill = document.getElementById('backup-status-pill');
+
+    const lastAt = state.lastBackupAt ? new Date(state.lastBackupAt) : null;
+    const daysSince = lastAt && !Number.isNaN(lastAt.getTime()) ? Math.floor((Date.now() - lastAt.getTime()) / 86400000) : null;
+    const unsaved = Number(state.unsavedChanges) || 0;
+    const realUser = !state.isDemo && state.transactions.length > 0;
+    const needsBackup = realUser && (daysSince === null ? state.transactions.length >= 5 || unsaved >= 5 : daysSince >= 7 || unsaved >= 15);
+
+    if (dot) dot.classList.toggle('hidden', !needsBackup);
+
+    if (banner && nudgeText) {
+      if (needsBackup && !backupNudgeDismissed) {
+        nudgeText.innerHTML =
+          daysSince === null
+            ? `<strong>Backup reminder:</strong> You have ${state.transactions.length} local entries and no backup yet. Download a quick JSON copy to stay safe.`
+            : `<strong>Last backed up ${daysSince === 0 ? 'earlier today' : `${daysSince} day${daysSince === 1 ? '' : 's'} ago`}</strong> (${unsaved} new changes). Download a quick JSON backup to protect your data.`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    if (statusText && statusPill) {
+      if (daysSince === null) {
+        statusText.textContent = state.isDemo ? 'Sample data active — no personal backup needed yet' : 'Never backed up yet';
+        statusPill.textContent = state.isDemo ? 'Demo' : 'Not backed up';
+        statusPill.className = 'status-pill warn';
+      } else if (daysSince === 0 && unsaved < 15) {
+        statusText.textContent = `Backed up today (${lastAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+        statusPill.textContent = 'Up to date';
+        statusPill.className = 'status-pill ok';
+      } else {
+        statusText.textContent = `Last backed up ${daysSince} day${daysSince === 1 ? '' : 's'} ago (${unsaved} unsaved changes)`;
+        statusPill.textContent = needsBackup ? 'Backup soon' : 'Recent';
+        statusPill.className = 'status-pill ' + (needsBackup ? 'warn' : 'ok');
+      }
+    }
+
+    // PIN Lock UI
+    const hasPin = !!state.pinHash;
+    const lockBtn = document.getElementById('lock-now-btn');
+    const pinStatusText = document.getElementById('pin-status-text');
+    const pinStatusPill = document.getElementById('pin-status-pill');
+    const pinNewLabel = document.getElementById('pin-new-label');
+    const pinSaveBtn = document.getElementById('pin-save-btn');
+    const pinTestBtn = document.getElementById('pin-lock-test-btn');
+    const pinRemoveBtn = document.getElementById('pin-remove-btn');
+
+    if (lockBtn) lockBtn.classList.toggle('hidden', !hasPin);
+    if (pinStatusText) {
+      pinStatusText.textContent = hasPin
+        ? 'Active — PIN required whenever PaisaFlow opens in a new session'
+        : 'Off — anyone on this device can open PaisaFlow';
+    }
+    if (pinStatusPill) {
+      pinStatusPill.textContent = hasPin ? 'Active' : 'Off';
+      pinStatusPill.className = 'status-pill ' + (hasPin ? 'ok' : 'warn');
+    }
+    if (pinNewLabel) pinNewLabel.textContent = hasPin ? 'Change 4-Digit PIN' : 'Set 4-Digit PIN';
+    if (pinSaveBtn) pinSaveBtn.textContent = hasPin ? 'Update PIN' : 'Enable PIN Lock';
+    if (pinTestBtn) pinTestBtn.classList.toggle('hidden', !hasPin);
+    if (pinRemoveBtn) pinRemoveBtn.classList.toggle('hidden', !hasPin);
+  }
+
+  function updatePinDotsUI(isError = false) {
+    const dots = document.querySelectorAll('#pin-dots .pin-dot');
+    dots.forEach((dot, idx) => {
+      dot.classList.toggle('filled', idx < pinBuffer.length);
+      dot.classList.toggle('error', isError);
+    });
+  }
+
+  function lockApp() {
+    if (!state.pinHash) return;
+    sessionStorage.removeItem(PIN_SESSION_KEY);
+    pinBuffer = '';
+    updatePinDotsUI(false);
+    const msg = document.getElementById('pin-lock-msg');
+    if (msg) msg.textContent = 'Enter your 4-digit PIN to view your finances';
+    document.getElementById('pin-lock-overlay')?.classList.remove('hidden');
+  }
+
+  function unlockApp() {
+    sessionStorage.setItem(PIN_SESSION_KEY, '1');
+    pinBuffer = '';
+    updatePinDotsUI(false);
+    document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+  }
+
+  async function handlePinDigit(digit) {
+    if (pinBuffer.length >= 4) return;
+    pinBuffer += String(digit);
+    updatePinDotsUI(false);
+    if (pinBuffer.length === 4) {
+      const h = await hashPin(pinBuffer);
+      if (h === state.pinHash) {
+        unlockApp();
+      } else {
+        updatePinDotsUI(true);
+        const msg = document.getElementById('pin-lock-msg');
+        if (msg) msg.textContent = 'Incorrect PIN — try again';
+        setTimeout(() => {
+          pinBuffer = '';
+          updatePinDotsUI(false);
+        }, 420);
+      }
+    }
+  }
+
+  function initPinGate() {
+    if (state.pinHash && sessionStorage.getItem(PIN_SESSION_KEY) !== '1') {
+      lockApp();
+    }
+  }
+
+  // ============================================================
   // EVENT WIRING
   // ============================================================
   function bindEvents() {
@@ -2990,6 +3803,211 @@
         renderAll();
         return;
       }
+
+      const heatDay = e.target.closest('[data-heatmap-day]');
+      if (heatDay) {
+        const d = heatDay.dataset.heatmapDay;
+        selectedHeatmapDate = selectedHeatmapDate === d ? '' : d;
+        renderSpendingHeatmap();
+        return;
+      }
+
+      const addOnDay = e.target.closest('[data-add-on-day]');
+      if (addOnDay) {
+        openTxModal();
+        document.getElementById('tx-date').value = addOnDay.dataset.addOnDay;
+        return;
+      }
+
+      const pinDigitBtn = e.target.closest('[data-pin-digit]');
+      if (pinDigitBtn) {
+        handlePinDigit(pinDigitBtn.dataset.pinDigit);
+        return;
+      }
+
+      const pinActionBtn = e.target.closest('[data-pin-action]');
+      if (pinActionBtn) {
+        const act = pinActionBtn.dataset.pinAction;
+        if (act === 'clear') pinBuffer = '';
+        else if (act === 'back') pinBuffer = pinBuffer.slice(0, -1);
+        updatePinDotsUI(false);
+        return;
+      }
+    });
+
+    // Wave 3: 30-Day Forecast Mode Toggle
+    document.getElementById('forecast-mode-btn')?.addEventListener('click', () => {
+      forecastIncludeAvgSpend = !forecastIncludeAvgSpend;
+      const walletMap = computeWalletBalances();
+      const totalBalance = Object.values(walletMap).reduce((s, x) => s + x.balance, 0);
+      renderCashflowForecast(totalBalance);
+    });
+
+    // Wave 3: SMS / Bank Alert Paste Parser
+    document.getElementById('quick-sms-btn')?.addEventListener('click', openSmsModal);
+    document.getElementById('open-sms-modal-btn')?.addEventListener('click', openSmsModal);
+    document.getElementById('data-paste-sms-btn')?.addEventListener('click', () => {
+      closeModal('data-modal');
+      openSmsModal();
+    });
+    document.getElementById('sms-open-rules-btn')?.addEventListener('click', openRulesModal);
+
+    const runSmsParse = () => {
+      const raw = document.getElementById('sms-input').value;
+      const fallbackWallet = document.getElementById('sms-default-wallet').value;
+      smsParsedEntries = parseBankSMSBlock(raw, fallbackWallet);
+      renderSmsPreview();
+    };
+    document.getElementById('sms-parse-btn')?.addEventListener('click', runSmsParse);
+    document.getElementById('sms-skip-dups')?.addEventListener('change', renderSmsPreview);
+    document.getElementById('sms-default-wallet')?.addEventListener('change', () => {
+      if (document.getElementById('sms-input').value.trim()) runSmsParse();
+    });
+    document.getElementById('sms-load-sample-btn')?.addEventListener('click', () => {
+      const today = todayISO();
+      document.getElementById('sms-input').value = [
+        `SadaPay: You spent PKR 1,850.00 at Imtiaz Super Market on ${today}. Avl Bal PKR 14,200.`,
+        `JazzCash: Rs. 2,500.00 sent to Foodpanda Order on ${today}. TID 894120.`,
+        `Meezan Bank: Your A/c has been credited with PKR 28,000.00 from Upwork Client on ${today}.`,
+        `EasyPaisa: Paid Rs. 1,450 for InDrive Ride on ${today}.`,
+      ].join('\n\n');
+      runSmsParse();
+    });
+    document.getElementById('sms-preview-wrap')?.addEventListener('change', (e) => {
+      const toggle = e.target.closest('[data-sms-toggle]');
+      if (toggle) {
+        const entry = smsParsedEntries.find((x) => x.id === toggle.dataset.smsToggle);
+        if (entry) entry.selected = toggle.checked;
+        renderSmsPreview();
+        return;
+      }
+      const typeSel = e.target.closest('[data-sms-type]');
+      if (typeSel) {
+        const entry = smsParsedEntries.find((x) => x.id === typeSel.dataset.smsType);
+        if (entry) {
+          entry.type = typeSel.value;
+          const cats = getCategories(entry.type);
+          if (!cats.includes(entry.category)) entry.category = cats[0];
+        }
+        renderSmsPreview();
+        return;
+      }
+      const walSel = e.target.closest('[data-sms-wallet]');
+      if (walSel) {
+        const entry = smsParsedEntries.find((x) => x.id === walSel.dataset.smsWallet);
+        if (entry) entry.walletId = walSel.value;
+        return;
+      }
+      const catSel = e.target.closest('[data-sms-cat]');
+      if (catSel) {
+        const entry = smsParsedEntries.find((x) => x.id === catSel.dataset.smsCat);
+        if (entry) entry.category = catSel.value;
+      }
+    });
+    document.getElementById('sms-import-confirm-btn')?.addEventListener('click', () => {
+      const skipDups = document.getElementById('sms-skip-dups').checked;
+      const toImport = smsParsedEntries
+        .filter((e) => e.selected && !(skipDups && e.isDup))
+        .map((e) => ({
+          id: uid(),
+          type: e.type,
+          amount: e.amount,
+          date: e.date,
+          walletId: e.walletId,
+          category: e.category,
+          note: e.note,
+          tags: [...(e.tags || ['sms'])],
+        }));
+      if (!toImport.length) return;
+      const addedIds = new Set(toImport.map((x) => x.id));
+      state.transactions.push(...toImport);
+      saveState();
+      closeModal('sms-modal');
+      renderAll();
+      showToast(`Imported ${toImport.length} SMS alert${toImport.length === 1 ? '' : 's'}!`, () => {
+        state.transactions = state.transactions.filter((t) => !addedIds.has(t.id));
+        saveState();
+        renderAll();
+      });
+    });
+
+    // Wave 3: Monthly Executive Report & Print/PDF
+    document.getElementById('open-report-btn')?.addEventListener('click', openReportModal);
+    document.getElementById('reality-open-report-btn')?.addEventListener('click', openReportModal);
+    document.getElementById('report-print-btn')?.addEventListener('click', () => {
+      window.print();
+    });
+    document.getElementById('report-copy-btn')?.addEventListener('click', async () => {
+      const r = buildMonthlyReportData();
+      const topLeaks = r.outByCat
+        .slice(0, 3)
+        .map(({ name: c, amount: v }, i) => `  ${i + 1}. ${c}: ${formatMoney(v)}`)
+        .join('\n');
+      const summary = [
+        `PaisaFlow Report — ${r.periodLabel} (${r.grade.label})`,
+        `Income: ${formatMoney(r.curIn)} | Expenses: ${formatMoney(r.curOut)}`,
+        `Net Saved: ${formatMoney(r.net, true)} (${r.saveRate}%)`,
+        `Total Wallet Balance: ${formatMoney(r.totalNetWorth)}`,
+        topLeaks ? `Top Money Leaks:\n${topLeaks}` : '',
+        !r.isAll ? `No-Spend Days: ${r.noSpendDays}/${r.daysSpan} | Avg Daily Spend: ${formatMoney(r.avgDailySpend)}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      try {
+        await navigator.clipboard.writeText(summary);
+        showToast('Report summary copied to clipboard!');
+      } catch {
+        showToast('Copy not supported here — use Print / Save PDF.');
+      }
+    });
+
+    // Wave 3: Backup Nudge & Local PIN Lock Controls
+    const triggerJsonBackup = () => {
+      state.lastBackupAt = new Date().toISOString();
+      state.unsavedChanges = 0;
+      saveState(false);
+      downloadFile(`paisaflow-backup-${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
+      renderBackupAndSecurityUI();
+      showToast('JSON backup downloaded & backup timer reset.');
+    };
+    document.getElementById('backup-nudge-now-btn')?.addEventListener('click', triggerJsonBackup);
+    document.getElementById('backup-nudge-dismiss-btn')?.addEventListener('click', () => {
+      backupNudgeDismissed = true;
+      renderBackupAndSecurityUI();
+    });
+
+    document.getElementById('lock-now-btn')?.addEventListener('click', lockApp);
+    document.getElementById('pin-lock-test-btn')?.addEventListener('click', () => {
+      closeModal('data-modal');
+      lockApp();
+    });
+    document.getElementById('pin-setup-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const p1 = document.getElementById('pin-new-input').value.trim();
+      const p2 = document.getElementById('pin-confirm-input').value.trim();
+      if (!/^\d{4}$/.test(p1)) {
+        showToast('PIN must be exactly 4 digits (0–9).');
+        return;
+      }
+      if (p1 !== p2) {
+        showToast('Both PIN fields must match.');
+        return;
+      }
+      state.pinHash = await hashPin(p1);
+      sessionStorage.setItem(PIN_SESSION_KEY, '1');
+      saveState(false);
+      document.getElementById('pin-new-input').value = '';
+      document.getElementById('pin-confirm-input').value = '';
+      renderBackupAndSecurityUI();
+      showToast('4-digit PIN lock saved!');
+    });
+    document.getElementById('pin-remove-btn')?.addEventListener('click', () => {
+      if (!confirm('Remove your 4-digit PIN lock?')) return;
+      state.pinHash = '';
+      sessionStorage.removeItem(PIN_SESSION_KEY);
+      saveState(false);
+      renderBackupAndSecurityUI();
+      showToast('PIN lock removed.');
     });
 
     // Filters
@@ -3001,10 +4019,7 @@
     });
 
     // Export / Import / Reset
-    document.getElementById('export-json-btn').addEventListener('click', () => {
-      downloadFile(`paisaflow-backup-${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
-      showToast('JSON backup downloaded.');
-    });
+    document.getElementById('export-json-btn').addEventListener('click', triggerJsonBackup);
 
     document.getElementById('export-csv-btn').addEventListener('click', () => {
       const header = ['Date', 'Type', 'Category', 'Amount', 'Currency', 'From Wallet', 'To Wallet', 'Tags', 'Note'];
@@ -3020,7 +4035,11 @@
         `"${String(t.note || '').replace(/"/g, '""')}"`,
       ]);
       const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      state.lastBackupAt = new Date().toISOString();
+      state.unsavedChanges = 0;
+      saveState(false);
       downloadFile(`paisaflow-ledger-${todayISO()}.csv`, csv, 'text/csv');
+      renderBackupAndSecurityUI();
       showToast('CSV ledger exported.');
     });
 
@@ -3035,7 +4054,7 @@
             throw new Error('Invalid backup format');
           }
           state = ensureStateDefaults(parsed);
-          saveState();
+          saveState(false);
           closeModal('data-modal');
           renderAll();
           showToast('Backup restored successfully!');
@@ -3051,7 +4070,7 @@
       if (!confirm('Replace current data with sample demo data?')) return;
       state = buildSampleState();
       selectedMonth = todayISO().slice(0, 7);
-      saveState();
+      saveState(false);
       closeModal('data-modal');
       renderAll();
       showToast('Sample data loaded.');
@@ -3060,7 +4079,7 @@
     document.getElementById('wipe-all-btn').addEventListener('click', () => {
       if (!confirm('Delete all entries, budgets, bills, and IOUs? This cannot be undone unless you downloaded a backup.')) return;
       state = buildEmptyState(state.currency, state.theme);
-      saveState();
+      saveState(false);
       closeModal('data-modal');
       renderAll();
       showToast('All data cleared.');
@@ -3075,8 +4094,21 @@
       }
     });
 
-    // Keyboard shortcuts
+    // Keyboard shortcuts (plus physical keyboard support on PIN Lock overlay)
     document.addEventListener('keydown', (e) => {
+      const pinOverlay = document.getElementById('pin-lock-overlay');
+      if (pinOverlay && !pinOverlay.classList.contains('hidden')) {
+        if (/^\d$/.test(e.key)) {
+          e.preventDefault();
+          handlePinDigit(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          pinBuffer = pinBuffer.slice(0, -1);
+          updatePinDotsUI(false);
+        }
+        return;
+      }
+
       const inField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
       const hasModal = !!document.querySelector('.modal-backdrop:not(.hidden)');
       if (e.key === 'Escape') {
@@ -3087,7 +4119,7 @@
       } else if ((e.key === 'p' || e.key === 'P') && !inField && !hasModal) {
         e.preventDefault();
         state.privacyBlur = !state.privacyBlur;
-        saveState();
+        saveState(false);
         renderAll();
         showToast(state.privacyBlur ? 'Privacy blur on.' : 'Amounts visible.');
       }
@@ -3140,4 +4172,5 @@
   bindEvents();
   registerServiceWorker();
   renderAll();
+  initPinGate();
 })();
