@@ -171,3 +171,22 @@ describe('PIN guesses', () => {
     );
   });
 });
+
+describe('Changed backup files', () => {
+  it('keeps code out of the number fields and settings', () => {
+    const code = '5"><img src=x onerror=alert(1)>';
+    const s = migrateState({
+      wallets: [{ id: 'w', name: 'Cash', openingBalance: code }],
+      transactions: [
+        { id: 't', type: 'expense', amount: '250.5', splits: [{ category: 'Food', amount: code }] },
+      ],
+      bills: [{ id: 'b', dueDay: code, amount: code, priceHistory: [{ date: '', amount: code }] }],
+      currency: code,
+      theme: code,
+    });
+    assert.equal(s.transactions[0].amount, 250.5);
+    assert.equal(s.bills[0].dueDay, 1);
+    assert.equal(s.currency, 'PKR');
+    assert.ok(!JSON.stringify(s).includes('onerror'));
+  });
+});

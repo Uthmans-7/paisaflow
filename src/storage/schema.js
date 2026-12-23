@@ -645,6 +645,33 @@ const LIST_KEYS = [
   'rules',
 ];
 
+/** Fields that must hold a number, so that a changed backup can't put text or code in them. */
+const NUMBER_KEYS = [
+  'amount',
+  'toAmount',
+  'openingBalance',
+  'dueDay',
+  'dueMonth',
+  'dueWeekday',
+  'paidAmount',
+  'target',
+  'saved',
+  'value',
+  'balance',
+  'apr',
+  'minPayment',
+];
+
+/** Turn text in the number fields of a record, and of the records inside it, into numbers. */
+function cleanNumbers(row) {
+  NUMBER_KEYS.forEach((k) => {
+    if (typeof row[k] === 'string') row[k] = Number(row[k]) || 0;
+  });
+  [row.splits, row.payments, row.priceHistory].forEach((list) => {
+    if (Array.isArray(list)) list.filter(isRow).forEach(cleanNumbers);
+  });
+}
+
 /** @param {any} row */
 const isRow = (row) => !!row && typeof row === 'object' && !Array.isArray(row);
 
@@ -680,6 +707,7 @@ export function migrateState(raw) {
     s[k] = Array.isArray(s[k]) ? s[k].filter(isRow) : [];
     s[k].forEach((row) => {
       if (!row.id) row.id = uid();
+      cleanNumbers(row);
     });
   });
   if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
@@ -693,13 +721,15 @@ export function migrateState(raw) {
   if (typeof s.pinHash !== 'string') s.pinHash = '';
   if (typeof s.lastBackupAt !== 'string') s.lastBackupAt = '';
   if (typeof s.unsavedChanges !== 'number') s.unsavedChanges = 0;
-  if (!s.theme) s.theme = 'light';
+  if (s.theme !== 'dark') s.theme = 'light';
 
+  if (!CURRENCIES[s.currency]) s.currency = 'PKR';
   s.wallets.forEach((w) => {
     if (!w.currency || !CURRENCIES[w.currency]) w.currency = s.currency || 'PKR';
   });
   s.bills.forEach((b) => {
     if (!b.cycle) b.cycle = 'monthly';
+    b.dueDay = Math.min(31, Math.max(1, Math.round(b.dueDay) || 1));
     if (!Array.isArray(b.priceHistory) || b.priceHistory.length === 0) {
       b.priceHistory = [{ date: todayISO(), amount: Number(b.amount) || 0 }];
     }

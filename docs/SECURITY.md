@@ -15,6 +15,8 @@ PaisaFlow is built **privacy-first and offline-first** — your financial record
 - Optional 4-digit PIN lock screen (`#pin-lock-overlay`) with both touch keypad and physical keyboard support.
 - The PIN is **never stored in plaintext** — it is hashed locally with a domain-separated prefix (`paisaflow_pin_v1::`) using **Web Crypto `SHA-256`** and stored as `state.pinHash`.
 - Unlock state is stored only in `sessionStorage` (`paisaflow_pin_unlocked`), so closing the app/tab automatically re-locks PaisaFlow on the next session.
+- The 5th wrong PIN in a row locks the keypad for 30 seconds, and each one after that doubles the wait, up to 15 minutes. The count (`paisaflow_pin_tries` in `localStorage`) survives closing the app.
+- Everything behind the lock screen is `inert`, so the keyboard and screen readers can't reach it.
 - **Note on threat model:** Local PIN lock protects against casual shoulder-surfing or someone picking up your unlocked phone/laptop; because data resides in browser `localStorage`, anyone with DevTools access to the device can inspect storage unless you also use encrypted backups and device-level OS lock.
 
 ---
@@ -31,12 +33,15 @@ PaisaFlow is built **privacy-first and offline-first** — your financial record
 
 ## 4. Privacy Blur Mode
 - Press **`P`** on desktop or tap **`👁 Blur`** in the top bar to instantly blur all monetary amounts (`filter: blur(7px)`) while checking balances in public.
+- Amounts inside sentences go through `moneyText()`, amounts in charts are hidden, and `privateTooltip()` leaves them out of tooltips.
 - Clean Print / PDF export automatically disables blur during printing so statements remain readable.
 
 ---
 
 ## 5. XSS Prevention
 - All user-supplied strings (`note`, `category`, `wallet.name`, `person`, `tags`, CSV cells, SMS merchants) are HTML-escaped via `escapeHTML()` in `src/ui/dom.js` before DOM template insertion.
+- `migrateState()` turns text in number fields of a restored backup into numbers.
+- A `Content-Security-Policy` in `index.html` lets only the app's own files run as code, and lets the page load nothing from other sites except its fonts. A new external service has to be added there.
 
 ---
 
