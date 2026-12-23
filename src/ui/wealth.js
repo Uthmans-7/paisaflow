@@ -711,18 +711,14 @@ export function bindWealthEvents() {
         showToast('Balance already matches!');
         return;
       }
-      store.state.transactions.push({
-        id: uid(),
-        type: diff > 0 ? 'income' : 'expense',
-        amount: Math.abs(diff),
-        date: todayISO(),
-        walletId: wId,
-        category: diff > 0 ? 'Other Income' : 'Other Expense',
-        note: 'Balance adjustment (untracked difference)',
-        tags: [],
-      });
+      // Not an entry: a correction is neither income nor spending, so reports must not count it
+      const undo = snapshotForUndo(['wallets']);
+      info.wallet.openingBalance = roundMoney((Number(info.wallet.openingBalance) || 0) + diff);
       store.commit();
-      showToast(`Adjusted ${info.wallet.name} by ${formatMoneyIn(diff, info.currency, true)}.`);
+      showToast(
+        `Corrected ${info.wallet.name} by ${formatMoneyIn(diff, info.currency, true)}.`,
+        undo
+      );
       return;
     }
 
