@@ -112,15 +112,18 @@ export class LocalStorageRepository {
 
   /**
    * @param {any} state
+   * @returns {boolean} whether the state was really stored
    */
   save(state) {
-    if (this.readOnly) return;
+    if (this.readOnly) return false;
     try {
       const raw = JSON.stringify(state);
       localStorage.setItem(this.storageKey, raw);
       this.lastRaw = raw;
+      return true;
     } catch {
       // Storage quota or private-mode restriction
+      return false;
     }
   }
 }

@@ -75,8 +75,22 @@ let toastTimer = null;
  * Show a temporary toast message with an optional Undo action button.
  * @param {string} msg
  * @param {(() => void) | null} [undoFn=null]
+ * @param {{ savesData?: boolean }} [opts] `savesData: false` for messages that stay true even if saving failed
  */
-export function showToast(msg, undoFn = null) {
+export function showToast(msg, undoFn = null, { savesData = true } = {}) {
+  // Some callers announce success just before they commit, so wait until the save has run
+  Promise.resolve().then(() => {
+    if (savesData && store.saveFailed)
+      renderToast('Not saved: browser storage is full or blocked.');
+    else renderToast(msg, undoFn);
+  });
+}
+
+/**
+ * @param {string} msg
+ * @param {(() => void) | null} [undoFn=null]
+ */
+function renderToast(msg, undoFn = null) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.innerHTML = '';

@@ -317,7 +317,7 @@ export function bindSecurityReportEvents() {
       'application/json'
     );
     renderBackupAndSecurityUI();
-    showToast('JSON backup downloaded & backup timer reset.');
+    showToast('JSON backup downloaded.', null, { savesData: false });
   };
 
   document.getElementById('recovery-download-btn')?.addEventListener('click', () => {
@@ -333,6 +333,7 @@ export function bindSecurityReportEvents() {
   });
 
   document.getElementById('backup-nudge-now-btn')?.addEventListener('click', triggerJsonBackup);
+  document.getElementById('save-failed-backup-btn')?.addEventListener('click', triggerJsonBackup);
   document.getElementById('backup-nudge-dismiss-btn')?.addEventListener('click', () => {
     store.ui.backupNudgeDismissed = true;
     renderBackupAndSecurityUI();
@@ -369,7 +370,7 @@ export function bindSecurityReportEvents() {
     store.saveQuiet(false);
     downloadFile(`paisaflow-ledger-${todayISO()}.csv`, csv, 'text/csv');
     renderBackupAndSecurityUI();
-    showToast('CSV ledger exported.');
+    showToast('CSV ledger exported.', null, { savesData: false });
   });
 
   document.getElementById('import-json-input')?.addEventListener('change', (e) => {
@@ -409,7 +410,7 @@ export function bindSecurityReportEvents() {
       store.saveQuiet(false);
       downloadFile(`paisaflow-encrypted-${todayISO()}.paisaflow`, encrypted, 'application/json');
       renderBackupAndSecurityUI();
-      showToast('AES-256 encrypted backup downloaded!');
+      showToast('AES-256 encrypted backup downloaded!', null, { savesData: false });
     } catch {
       showToast('Encryption unavailable in this browser context.');
     }

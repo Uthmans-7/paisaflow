@@ -87,6 +87,16 @@ describe('Repository — damaged data', () => {
   });
 });
 
+describe('Repository — full storage', () => {
+  it('reports whether a save was really stored', () => {
+    const repo = new LocalStorageRepository(KEY);
+    const state = repo.load();
+    assert.equal(repo.save(state), true);
+    localStorage.full = true;
+    assert.equal(repo.save(state), false);
+  });
+});
+
 describe('Repository — several open tabs', () => {
   it('picks up what another tab saved, and only once', () => {
     localStorage.setItem(KEY, JSON.stringify(buildEmptyState()));
