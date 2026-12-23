@@ -295,8 +295,88 @@ export function normalizeCSVDate(raw) {
   return todayISO();
 }
 
+/** @type {Record<string, string>} */
+const CURRENCY_TOKENS = {
+  $: 'USD',
+  US$: 'USD',
+  '€': 'EUR',
+  '£': 'GBP',
+  '₹': 'INR',
+  RS: 'PKR',
+  RUPEES: 'PKR',
+};
+const CUR = 'PKR|Rs|rupees|USD|EUR|GBP|AED|INR|US\\$|\\$|€|£|₹';
+const NUM = '\\d[\\d,]*(?:\\.\\d{1,2})?';
+const BALANCE_WORDS = '(?:avl|avail|available|bal|balance|limit|remaining)';
+
 /**
- * Parse a single Pakistani bank or mobile wallet SMS alert.
+ * Find every amount with a currency in a message, marking the ones that are a balance or limit.
+ * @param {string} text
+ * @returns {Array<{ amount: number, currency: string, index: number, isBalance: boolean }>}
+ */
+function findMoney(text) {
+  // "PKR 500" or "500 PKR", but never the reference number in "TID 894120 Rs. 500"
+  const re = new RegExp(
+    `(^|[^A-Za-z])(${CUR})[\\s.:]*(${NUM})|(${NUM})\\s*(${CUR})(?![A-Za-z]|[\\s.:]*\\d)`,
+    'gi'
+  );
+  const labelBefore = new RegExp(
+    `\\b${BALANCE_WORDS}\\b(?:\\W|\\b(?:is|now|was|in|of|your|new|account|wallet|card|a\\/c|ac|ending|after|this|transaction|[x*]*\\d+)\\b)*$`,
+    'i'
+  );
+  const labelAfter = new RegExp(
+    `^\\s+(?:is\\s+)?(?:your\\s+)?(?:remaining|available|current)?\\s*${BALANCE_WORDS}\\b(?!\\W*\\d)`,
+    'i'
+  );
+  const found = [];
+  let prevEnd = 0;
+  for (const m of text.matchAll(re)) {
+    const index = (m.index || 0) + (m[1] || '').length;
+    const end = (m.index || 0) + m[0].length;
+    const token = (m[2] || m[5]).toUpperCase();
+    const amount = parseFloat((m[3] || m[4]).replace(/,/g, ''));
+    const isLast = text.slice(end).search(re) === -1;
+    found.push({
+      amount,
+      currency: CURRENCY_TOKENS[token] || token,
+      index,
+      isBalance:
+        labelBefore.test(text.slice(prevEnd, index)) ||
+        (isLast && labelAfter.test(text.slice(end))),
+    });
+    prevEnd = end;
+  }
+  return found.filter((x) => x.amount > 0);
+}
+
+/**
+ * True for messages that move no money: OTP codes, declined payments and due reminders.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isNotATransaction(text) {
+  // Real alerts often end with "Never share your OTP"
+  const body = text.replace(/\b(?:never|not|don'?t)\s+(?:ever\s+)?share\b[^.!]*/gi, '');
+  if (/\b(?:otp|one[- ]time (?:password|pin|passcode|code)|verification code)\b/i.test(body)) {
+    return true;
+  }
+  if (/\b(?:refund(?:ed)?|revers(?:ed|al))\b/i.test(body)) return false;
+  if (
+    /\b(?:declined|failed|unsuccessful|rejected|cancell?ed|insufficient (?:funds|balance)|(?:not|n't) (?:be )?(?:processed|completed|successful))\b/i.test(
+      body
+    )
+  ) {
+    return true;
+  }
+  return (
+    /\b(?:is due|due (?:on|date|by)|payable by|payment request|requested|is requesting)\b/i.test(
+      body
+    ) && !/\b(?:debited|credited|received|paid|spent|sent|deducted|withdrawn|charged)\b/i.test(body)
+  );
+}
+
+/**
+ * Parse a single Pakistani bank or mobile wallet SMS alert. Returns null if it moves no money.
  * @param {any} state
  * @param {string} rawMsg
  * @param {string} [fallbackWalletId]
@@ -308,12 +388,10 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     .trim();
   if (text.length < 8) return null;
 
-  const amtMatch =
-    text.match(/(?:PKR|Rs\.?|USD|\$|EUR|€|GBP|£|AED|INR|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i) ||
-    text.match(/([0-9][0-9,]*(?:\.\d{1,2})?)\s*(?:PKR|Rs\.?|rupees)/i);
-  if (!amtMatch) return null;
-  const amount = parseFloat(amtMatch[1].replace(/,/g, ''));
-  if (!amount || amount <= 0) return null;
+  if (isNotATransaction(text)) return null;
+  const money = findMoney(text);
+  if (money.every((x) => x.isBalance)) return null;
+  const { amount } = money[0];
 
   const creditRe =
     /\b(received|credited|deposited|credit of|cashback|refund|salary|incoming|added to your|transferred to your|cr\b)/i;
@@ -428,13 +506,11 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
 }
 
 /**
- * Parse a multi-alert pasted block of bank/wallet SMS messages.
- * @param {any} state
+ * Split a pasted block into single messages: blank lines first, then one per line.
  * @param {string} rawText
- * @param {string} [fallbackWalletId]
- * @returns {any[]}
+ * @returns {string[]}
  */
-export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
+export function splitSMSBlock(rawText) {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return [];
   let chunks = trimmed
@@ -451,5 +527,18 @@ export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
     );
     if (amtLines.length >= 2) chunks = lines;
   }
-  return chunks.map((c) => parseSingleBankSMS(state, c, fallbackWalletId)).filter(Boolean);
+  return chunks;
+}
+
+/**
+ * Parse a multi-alert pasted block of bank/wallet SMS messages.
+ * @param {any} state
+ * @param {string} rawText
+ * @param {string} [fallbackWalletId]
+ * @returns {any[]}
+ */
+export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
+  return splitSMSBlock(rawText)
+    .map((c) => parseSingleBankSMS(state, c, fallbackWalletId))
+    .filter(Boolean);
 }

@@ -17,6 +17,7 @@ import {
   normalizeCSVDate,
   parseBankSMSBlock,
   parseCSV,
+  splitSMSBlock,
 } from '../../domain/parsers.js';
 import { store } from '../../state/store.js';
 import {
@@ -37,6 +38,7 @@ let csvParsedHeaders = [];
 let csvParsedRows = [];
 /** @type {any[]} */
 let smsParsedEntries = [];
+let smsSkippedCount = 0;
 
 export function renderCategoryManager() {
   const wrap = document.getElementById('category-list-wrap');
@@ -290,10 +292,13 @@ function renderSmsPreview() {
   const skipDups = /** @type {HTMLInputElement} */ (document.getElementById('sms-skip-dups'))
     .checked;
 
+  const skippedText = `Skipped ${smsSkippedCount} message${smsSkippedCount === 1 ? '' : 's'} with no payment in ${smsSkippedCount === 1 ? 'it' : 'them'} (such as an OTP, a declined payment or a balance alert).`;
+
   const visible = smsParsedEntries.filter((e) => !(skipDups && e.isDup));
   if (!smsParsedEntries.length) {
-    sumEl.textContent =
-      'No recognizable amounts found. Make sure each alert includes PKR / Rs. and an amount.';
+    sumEl.textContent = smsSkippedCount
+      ? `Nothing to import. ${skippedText}`
+      : 'No recognizable amounts found. Make sure each alert includes PKR / Rs. and an amount.';
     sumEl.classList.remove('hidden');
     wrap.classList.add('hidden');
     btn.classList.add('hidden');
@@ -302,7 +307,7 @@ function renderSmsPreview() {
 
   const dupCount = smsParsedEntries.filter((e) => e.isDup).length;
   const selectedCount = visible.filter((e) => e.selected).length;
-  sumEl.textContent = `Detected ${smsParsedEntries.length} alert${smsParsedEntries.length === 1 ? '' : 's'}${dupCount ? ` (${dupCount} duplicate${dupCount === 1 ? '' : 's'} ${skipDups ? 'skipped' : 'flagged'})` : ''} — ${selectedCount} selected to import.`;
+  sumEl.textContent = `Detected ${smsParsedEntries.length} alert${smsParsedEntries.length === 1 ? '' : 's'}${dupCount ? ` (${dupCount} duplicate${dupCount === 1 ? '' : 's'} ${skipDups ? 'skipped' : 'flagged'})` : ''} — ${selectedCount} selected to import.${smsSkippedCount ? ` ${skippedText}` : ''}`;
   sumEl.classList.remove('hidden');
 
   if (!visible.length) {
@@ -582,6 +587,7 @@ export function bindImportModalEvents() {
       document.getElementById('sms-default-wallet')
     ).value;
     smsParsedEntries = parseBankSMSBlock(store.state, raw, fallbackWallet);
+    smsSkippedCount = splitSMSBlock(raw).length - smsParsedEntries.length;
     renderSmsPreview();
   };
   document.getElementById('sms-parse-btn')?.addEventListener('click', runSmsParse);
