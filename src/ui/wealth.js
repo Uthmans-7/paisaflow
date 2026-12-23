@@ -122,13 +122,18 @@ function renderAssetsAndDebtsGrids() {
     } else {
       dWrap.innerHTML = state.debts
         .map((d) => {
-          const monthsEst = d.minPayment > 0 ? Math.ceil(d.balance / d.minPayment) : 0;
+          const payoff = simulateDebtPayoff([d], 0, 'snowball');
+          const timeLeft = !payoff.isPaidOff
+            ? ' · over 30 years at this payment'
+            : payoff.months
+              ? ` · ~${payoff.months}m`
+              : '';
           return `
             <div class="bill-item">
               <div class="item-top">
                 <div>
                   <div class="item-title">${escapeHTML(d.name)}</div>
-                  <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${moneyText(formatMoney(state, d.minPayment))}/mo${monthsEst ? ` &middot; ~${monthsEst}m` : ''}</div>
+                  <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${moneyText(formatMoney(state, d.minPayment))}/mo${escapeHTML(timeLeft)}</div>
                 </div>
                 <div class="item-actions">
                   <strong class="money-val text-out">-${escapeHTML(formatMoney(state, d.balance))}</strong>
@@ -360,23 +365,27 @@ export function renderPayoffComparison() {
     return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   };
 
+  const resultHTML = (plan) =>
+    plan.isPaidOff
+      ? `<div>Debt-free in <strong>${plan.months} months</strong> (${escapeHTML(fmtDate(plan.months))})</div>
+        <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, plan.totalInterest))}</strong></div>`
+      : `<div><strong class="text-out">Not paid off within 30 years.</strong> The payments barely cover the interest, or don't cover it. Raise the extra monthly payment.</div>`;
+
   wrap.innerHTML = `
     <div class="tx-summary-bar" style="margin:0">
       <span>Total Debt: <strong class="text-out money-val">${escapeHTML(formatMoney(state, totalDebt))}</strong></span>
       <span>Monthly Outflow: <strong class="money-val">${escapeHTML(formatMoney(state, totalMin + extra))}/mo</strong></span>
     </div>
     <div class="payoff-grid">
-      <div class="payoff-card ${snow.totalInterest <= aval.totalInterest ? 'winner' : ''}">
+      <div class="payoff-card ${snow.isPaidOff && snow.totalInterest <= aval.totalInterest ? 'winner' : ''}">
         <strong>Snowball (Smallest Balance First)</strong>
-        <div>Debt-free in <strong>${snow.months} months</strong> (${escapeHTML(fmtDate(snow.months))})</div>
-        <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, snow.totalInterest))}</strong></div>
+        ${resultHTML(snow)}
         <div class="item-sub">Payoff order: ${escapeHTML(snow.order.join(' → ') || '—')}</div>
       </div>
-      <div class="payoff-card ${aval.totalInterest <= snow.totalInterest ? 'winner' : ''}">
+      <div class="payoff-card ${aval.isPaidOff && aval.totalInterest <= snow.totalInterest ? 'winner' : ''}">
         <strong>Avalanche (Highest APR First)</strong>
-        <div>Debt-free in <strong>${aval.months} months</strong> (${escapeHTML(fmtDate(aval.months))})</div>
-        <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, aval.totalInterest))}</strong></div>
-        <div class="item-sub">${savedInt > 1 ? `Saves ${moneyText(formatMoney(state, savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
+        ${resultHTML(aval)}
+        <div class="item-sub">${!aval.isPaidOff || !snow.isPaidOff ? '' : savedInt > 1 ? `Saves ${moneyText(formatMoney(state, savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
       </div>
     </div>
   `;

@@ -12,7 +12,8 @@ import { computeWalletBalances } from './ledger.js';
  * @param {Array<{ name: string, balance: number, apr?: number, minPayment: number }>} debts
  * @param {number} extraMonthly
  * @param {'snowball' | 'avalanche'} strategy
- * @returns {{ months: number, totalInterest: number, order: string[] }}
+ * @returns {{ months: number, totalInterest: number, order: string[], isPaidOff: boolean }} isPaidOff is
+ *   false when debt is left after 30 years, usually because the payments don't cover the interest
  */
 export function simulateDebtPayoff(debts, extraMonthly, strategy) {
   const items = (debts || [])
@@ -23,7 +24,7 @@ export function simulateDebtPayoff(debts, extraMonthly, strategy) {
       apr: Number(d.apr) || 0,
       min: Math.max(1, Number(d.minPayment) || 1),
     }));
-  if (!items.length) return { months: 0, totalInterest: 0, order: [] };
+  if (!items.length) return { months: 0, totalInterest: 0, order: [], isPaidOff: true };
 
   let months = 0;
   let totalInterest = 0;
@@ -66,7 +67,8 @@ export function simulateDebtPayoff(debts, extraMonthly, strategy) {
       }
     }
   }
-  return { months, totalInterest, order };
+  const isPaidOff = items.every((x) => x.bal <= 0.01);
+  return { months, totalInterest, order, isPaidOff };
 }
 
 /**
