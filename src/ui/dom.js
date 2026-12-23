@@ -28,14 +28,30 @@ export function escapeHTML(str) {
     .replace(/"/g, '&quot;');
 }
 
+/** @type {string[]} ids of the open modals, the top one last */
+let openModals = [];
+/** @type {() => void} */
+let modalsChanged = () => {};
+
+export const getOpenModals = () => [...openModals];
+
+/** @param {() => void} fn called whenever a modal opens or closes */
+export function onModalsChange(fn) {
+  modalsChanged = fn;
+}
+
 /** @param {string} id */
 export function openModal(id) {
   document.getElementById(id)?.classList.remove('hidden');
+  openModals = [...openModals.filter((m) => m !== id), id];
+  modalsChanged();
 }
 
 /** @param {string} id */
 export function closeModal(id) {
   document.getElementById(id)?.classList.add('hidden');
+  openModals = openModals.filter((m) => m !== id);
+  modalsChanged();
 }
 
 /**

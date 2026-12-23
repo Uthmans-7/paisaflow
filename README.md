@@ -40,7 +40,7 @@ PaisaFlow combines flagship international wealth features (**YNAB-style Rollover
 - Open **https://uthmans-7.github.io/paisaflow/** on your phone or desktop.
 - **Android (Chrome / Edge):** Tap **Install App** in the top bar (or browser menu → *Add to Home screen*).
 - **iPhone (Safari):** Tap **Share** (`↑`) → **Add to Home Screen** (automatic guide banner included).
-- Works **100% offline** via `sw.js` (`paisaflow-shell-v9`) with all data saved privately on your device.
+- Works **100% offline** via `sw.js` (`paisaflow-shell-v10`) with all data saved privately on your device.
 
 ---
 

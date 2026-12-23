@@ -9,6 +9,7 @@ import { shiftMonth } from './domain/dates.js';
 import { store } from './state/store.js';
 import { buildEmptyState } from './storage/schema.js';
 import { bindBudgetsEvents, renderBudgetsAndBillsTab } from './ui/budgets.js';
+import { bindBackNavigation, scheduleHistorySync } from './ui/backNav.js';
 import { closeModal, duplicateTransaction, showToast } from './ui/dom.js';
 import { bindKhataEvents, renderIousTab } from './ui/khata.js';
 import { bindLedgerEvents, renderTransactionsTab } from './ui/ledger.js';
@@ -74,6 +75,7 @@ function bindShellEvents() {
         .querySelectorAll('.tab-panel')
         .forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
       syncMobileNavActive(tab);
+      scheduleHistorySync();
     });
   });
 
@@ -295,6 +297,7 @@ bindTxModalEvents({ openCategoryModal });
 bindImportModalEvents();
 bindSecurityReportEvents();
 bindMobileExperience();
+bindBackNavigation();
 bindCrossTabSync();
 registerServiceWorker();
 renderAll();
