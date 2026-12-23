@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { getDueRecurringBills, getNextBillDue, isBillDueInMonth } from '../src/domain/budgets.js';
 import { buildKhataPaymentTx } from '../src/domain/khata.js';
 import { roundMoney, switchPrimaryCurrency } from '../src/domain/money.js';
 import {
@@ -162,5 +163,36 @@ describe('Bug 10: khata repayments are converted to the wallet currency', () => 
     const usd = buildKhataPaymentTx(state, item, { ...pay, walletId: 'w_usd' });
     assert.deepEqual([usd.type, usd.amount], ['income', 8.99]);
     assert.equal(buildKhataPaymentTx(state, item, { ...pay, walletId: 'w_cash' }).amount, 2500);
+  });
+});
+
+describe('Bug 11: yearly and quarterly bills come due only in their month', () => {
+  const yearly = { id: 'y', cycle: 'yearly', dueDay: 20, dueMonth: 3 };
+  const quarterly = { id: 'q', cycle: 'quarterly', dueDay: 5, dueMonth: 11 };
+  it('knows the due months', () => {
+    const months = (bill) =>
+      Array.from({ length: 12 }, (_, i) => i + 1).filter((m) =>
+        isBillDueInMonth(bill, `2026-${String(m).padStart(2, '0')}`)
+      );
+    assert.deepEqual(months(yearly), [3]);
+    assert.deepEqual(months(quarterly), [2, 5, 8, 11]);
+    assert.equal(months({ cycle: 'monthly' }).length, 12);
+  });
+  it('is left out of Log All Due in other months', () => {
+    const state = stateWith({ bills: [yearly, { id: 'm', cycle: 'monthly', dueDay: 20 }] });
+    const ids = (date) => getDueRecurringBills(state, date).map((b) => b.id);
+    assert.deepEqual(ids(new Date(2026, 11, 23)), ['m']);
+    assert.deepEqual(ids(new Date(2027, 2, 23)), ['y', 'm']);
+  });
+  it('finds the next due date', () => {
+    const next = (bill, ...d) => getNextBillDue(bill, new Date(...d)).date;
+    assert.equal(next(yearly, 2026, 11, 23), '2027-03-20');
+    assert.equal(next(yearly, 2027, 2, 20), '2027-03-20');
+    assert.equal(next({ cycle: 'monthly', dueDay: 31 }, 2027, 1, 3), '2027-02-28');
+  });
+  it('uses the month an older bill was added', () => {
+    const old = { cycle: 'yearly', priceHistory: [{ date: '2026-06-02' }] };
+    assert.ok(isBillDueInMonth(old, '2027-06'));
+    assert.ok(!isBillDueInMonth(old, '2027-07'));
   });
 });

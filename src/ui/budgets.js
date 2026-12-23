@@ -6,10 +6,11 @@
 import {
   billMonthlyEquivalent,
   computeBudgetUsage,
-  daysUntilNextDue,
+  getBillDueMonth,
   getBudgetCfg,
+  getNextBillDue,
 } from '../domain/budgets.js';
-import { formatMonthLabel, todayISO, uid } from '../domain/dates.js';
+import { formatDateHeading, formatMonthLabel, todayISO, uid } from '../domain/dates.js';
 import {
   formatMoney,
   formatMoneyIn,
@@ -81,7 +82,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
   const monthlyBurn = expBills.reduce((s, b) => s + billMonthlyEquivalent(state, b), 0);
   const yearlyBurn = monthlyBurn * 12;
   const nextDueBill = expBills
-    .map((b) => ({ b, inDays: daysUntilNextDue(b.dueDay) }))
+    .map((b) => ({ b, inDays: getNextBillDue(b).inDays }))
     .sort((a, b) => a.inDays - b.inDays)[0];
   if (auditBar) {
     auditBar.innerHTML = `
@@ -115,6 +116,10 @@ export function renderBudgetsAndBillsTab(periodTxs) {
             hikePill = `<span class="status-pill ${pctDiff > 0 ? 'over' : 'ok'}" title="Was ${escapeHTML(formatMoneyIn(first, getWalletCurrency(state, b.walletId)))} on ${escapeHTML(hist[0].date)}">${pctDiff > 0 ? '+' : ''}${pctDiff}% price</span>`;
           }
         }
+        const isLongCycle = b.cycle === 'quarterly' || b.cycle === 'yearly';
+        const dueText = isLongCycle
+          ? `Next due ${formatDateHeading(getNextBillDue(b).date)}`
+          : `Day ${b.dueDay}`;
         const eqMo =
           b.cycle && b.cycle !== 'monthly'
             ? ` · ${formatMoney(state, billMonthlyEquivalent(state, b))}/mo`
@@ -124,7 +129,7 @@ export function renderBudgetsAndBillsTab(periodTxs) {
             <div class="item-top">
               <div>
                 <div class="item-title">${escapeHTML(b.title)} <span class="wallet-type">${escapeHTML(cycleLabel[b.cycle || 'monthly'] || 'Monthly')}</span> ${hikePill}</div>
-                <div class="item-sub">Day ${b.dueDay} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(state, b.walletId))}${escapeHTML(eqMo)}</div>
+                <div class="item-sub">${escapeHTML(dueText)} &middot; ${escapeHTML(b.category)} &middot; ${escapeHTML(getWalletName(state, b.walletId))}${escapeHTML(eqMo)}</div>
               </div>
               <div class="item-actions">
                 <strong class="money-val ${b.type === 'income' ? 'text-in' : 'text-out'}">${b.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(b.amount, getWalletCurrency(state, b.walletId)))}</strong>
@@ -142,6 +147,14 @@ export function renderBudgetsAndBillsTab(periodTxs) {
       })
       .join('');
   }
+}
+
+/** Only quarterly and yearly bills need to know their month. */
+function syncBillMonthField() {
+  const cycle = /** @type {HTMLSelectElement} */ (document.getElementById('bill-cycle')).value;
+  document
+    .getElementById('bill-month-field')
+    ?.classList.toggle('hidden', cycle !== 'quarterly' && cycle !== 'yearly');
 }
 
 export function openBillModal(existing = null) {
@@ -179,6 +192,10 @@ export function openBillModal(existing = null) {
       'expense'
     );
   }
+  /** @type {HTMLSelectElement} */ (document.getElementById('bill-month')).value = String(
+    (existing && getBillDueMonth(existing)) || Number(todayISO().slice(5, 7))
+  );
+  syncBillMonthField();
   openModal('bill-modal');
 }
 
@@ -229,6 +246,7 @@ export function bindBudgetsEvents() {
   });
 
   document.getElementById('open-bill-modal-btn')?.addEventListener('click', () => openBillModal());
+  document.getElementById('bill-cycle')?.addEventListener('change', syncBillMonthField);
   document.getElementById('bill-type')?.addEventListener('change', (e) => {
     populateCategorySelect(
       /** @type {HTMLSelectElement} */ (document.getElementById('bill-category')),
@@ -253,6 +271,9 @@ export function bindBudgetsEvents() {
     const dueDay =
       parseInt(/** @type {HTMLInputElement} */ (document.getElementById('bill-day')).value, 10) ||
       1;
+    const dueMonth = Number(
+      /** @type {HTMLSelectElement} */ (document.getElementById('bill-month')).value
+    );
     const walletId = /** @type {HTMLSelectElement} */ (document.getElementById('bill-wallet'))
       .value;
     const category = /** @type {HTMLSelectElement} */ (document.getElementById('bill-category'))
@@ -268,7 +289,16 @@ export function bindBudgetsEvents() {
           ];
           existing.priceHistory.push({ date: todayISO(), amount });
         }
-        Object.assign(existing, { title, type, cycle, amount, dueDay, walletId, category });
+        Object.assign(existing, {
+          title,
+          type,
+          cycle,
+          amount,
+          dueDay,
+          dueMonth,
+          walletId,
+          category,
+        });
       }
       showToast('Recurring item updated.');
     } else {
@@ -279,6 +309,7 @@ export function bindBudgetsEvents() {
         cycle,
         amount,
         dueDay,
+        dueMonth,
         walletId,
         category,
         lastLoggedMonth: '',

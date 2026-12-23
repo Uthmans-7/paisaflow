@@ -6,12 +6,16 @@
  */
 
 import { detectPossibleDuplicates, detectSpendingSpikes } from '../domain/analytics.js';
-import { getBudgetCfg, getDueRecurringBills } from '../domain/budgets.js';
+import {
+  billAmountPrimary,
+  getBudgetCfg,
+  getDueRecurringBills,
+  isBillDueInMonth,
+} from '../domain/budgets.js';
 import { formatMonthLabel, monthKeyFromDate, todayISO, uid } from '../domain/dates.js';
 import { computeWalletBalances, getTopMerchants, groupByCategory } from '../domain/ledger.js';
 import { iouRemaining } from '../domain/khata.js';
 import {
-  convertCurrency,
   formatMoney,
   formatMoneyIn,
   getWalletCurrency,
@@ -152,17 +156,7 @@ export function renderDueBillsBanner() {
   }
   const expTotal = dueList
     .filter((b) => b.type === 'expense')
-    .reduce(
-      (s, b) =>
-        s +
-        convertCurrency(
-          Number(b.amount) || 0,
-          getWalletCurrency(state, b.walletId),
-          state.currency || 'PKR',
-          state.fxRates
-        ),
-      0
-    );
+    .reduce((s, b) => s + billAmountPrimary(state, b), 0);
   const names =
     dueList
       .slice(0, 2)
@@ -258,8 +252,13 @@ function renderSafeToSpend(totalIn, totalOut) {
   const timePct = Math.round((dayElapsed / daysInMonth) * 100);
 
   const upcomingBills = (state.bills || [])
-    .filter((b) => b.type === 'expense' && b.lastLoggedMonth !== ui.selectedMonth)
-    .reduce((s, b) => s + Number(b.amount || 0), 0);
+    .filter(
+      (b) =>
+        b.type === 'expense' &&
+        b.lastLoggedMonth !== ui.selectedMonth &&
+        isBillDueInMonth(b, ui.selectedMonth)
+    )
+    .reduce((s, b) => s + billAmountPrimary(state, b), 0);
 
   const committedOut = totalOut + (isPastMonth ? 0 : upcomingBills);
   const spentPct = base > 0 ? Math.round((committedOut / base) * 100) : 0;
