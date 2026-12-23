@@ -4,6 +4,14 @@ All notable releases, feature waves, and architecture phases for **PaisaFlow** a
 
 ---
 
+## [QA Fixes: Right Amounts] — 2026-12-23
+- Imports: SMS messages with no payment (OTP, declined, balance only) are skipped, and the amount, direction and currency of the rest are read correctly. CSV reads `Rs. 1,500` as 1,500 and no longer takes a date column as the amount. Quick-Log takes the price in `2 burgers 500`.
+- Currency: changing the main currency converts budgets, goals, assets, debts, khata and nisab, with Undo. Khata repayments and goal transfers are converted for foreign wallets.
+- Bills: quarterly and yearly bills have a due month (`dueMonth`) and come due only then.
+- Payday cycles: the app shows the cycle that contains today.
+- Deleting a wallet moves its balance and entries to another wallet. A goal contribution always moves the money. Bulk "Set Category" changes only entries of the same type. All three have Undo.
+- Expanded automated tests to 81.
+
 ## [QA Fixes: Data Safety & Phone Use] — 2026-12-23
 - Data safety: two open tabs no longer overwrite each other, data that cannot be read is kept for download instead of being replaced by demo data, and a full or blocked storage shows a warning.
 - Deleting a Khata record, bill, preset, rule, goal, asset or debt offers Undo. Restoring a backup asks first and offers Undo. A CSV export no longer counts as a backup.
