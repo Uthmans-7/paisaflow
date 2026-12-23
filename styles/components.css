@@ -1762,6 +1762,15 @@
   display: flex;
   align-items: stretch;
   z-index: 1;
+  /* The colours show through at the row's rounded corners, so hide them until a swipe. The
+     delay keeps them visible while the row slides back. */
+  visibility: hidden;
+  transition: visibility 0s 180ms;
+}
+
+.tx-swipe-wrap:is(.swiping, .swipe-open) > .tx-swipe-actions {
+  visibility: visible;
+  transition: none;
 }
 
 .tx-swipe-btn {
