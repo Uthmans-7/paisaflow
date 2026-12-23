@@ -7,9 +7,16 @@ import {
   CURRENCIES,
   DEFAULT_CATEGORIES,
   DEFAULT_FX_RATES,
+  NISAB_PKR,
   SCHEMA_VERSION,
 } from '../config/constants.js';
 import { shiftMonth, todayISO, uid } from '../domain/dates.js';
+import { computeWalletBalances } from '../domain/ledger.js';
+import { convertCurrency, roundMoney } from '../domain/money.js';
+
+/** @param {string} currency @param {Record<string, number>} [fxRates] */
+const defaultNisab = (currency, fxRates = DEFAULT_FX_RATES) =>
+  roundMoney(convertCurrency(NISAB_PKR, 'PKR', currency, fxRates));
 
 /**
  * Create a clean, empty user state ready for real data.
@@ -42,7 +49,7 @@ export function buildEmptyState(currency = 'PKR', theme = 'light') {
     rules: [],
     fxRates: { ...DEFAULT_FX_RATES },
     paydayStartDay: 1,
-    zakatNisab: 180000,
+    zakatNisab: defaultNisab(currency),
     pinHash: '',
     lastBackupAt: '',
     unsavedChanges: 0,
@@ -130,6 +137,28 @@ export function buildSampleState() {
       },
       {
         id: uid(),
+        type: 'transfer',
+        amount: 48000,
+        date: day(2, mKey),
+        walletId: wBank,
+        toWalletId: wMobile,
+        category: 'Transfer',
+        note: 'Monthly wallet top-up',
+        tags: [],
+      },
+      {
+        id: uid(),
+        type: 'transfer',
+        amount: 15000,
+        date: day(3, mKey),
+        walletId: wBank,
+        toWalletId: wCash,
+        category: 'Transfer',
+        note: 'ATM withdrawal for daily cash',
+        tags: [],
+      },
+      {
+        id: uid(),
         type: 'income',
         amount: p.side,
         date: day(14, mKey),
@@ -191,7 +220,7 @@ export function buildSampleState() {
     );
   });
 
-  return {
+  const sample = {
     schemaVersion: SCHEMA_VERSION,
     isDemo: true,
     currency: 'PKR',
@@ -626,11 +655,12 @@ export function buildSampleState() {
     ],
     fxRates: { ...DEFAULT_FX_RATES },
     paydayStartDay: 1,
-    zakatNisab: 180000,
+    zakatNisab: NISAB_PKR,
     pinHash: '',
     lastBackupAt: '',
     unsavedChanges: 0,
   };
+  return { ...sample, demoIds: rowIds(sample) };
 }
 
 const LIST_KEYS = [
@@ -644,6 +674,101 @@ const LIST_KEYS = [
   'debts',
   'rules',
 ];
+
+/** @param {any} state @returns {string[]} ids of the records in every list */
+const rowIds = (state) => LIST_KEYS.flatMap((k) => state[k].map((row) => row.id));
+
+/**
+ * Records the user added while the sample data was loaded.
+ * @param {any} state
+ * @returns {Record<string, any[]>} by list name
+ */
+function ownRows(state) {
+  const demoIds = new Set(state.demoIds);
+  return Object.fromEntries(
+    LIST_KEYS.map((k) => [k, state[k].filter((row) => !demoIds.has(row.id))])
+  );
+}
+
+/** @param {any} state @returns {number} how many records the user added to the sample data */
+export function countOwnRows(state) {
+  return Object.values(ownRows(state)).flat().length;
+}
+
+/**
+ * Remove the sample data and keep what the user added, with the sample wallets they used.
+ * @param {any} state
+ * @returns {any}
+ */
+export function removeSampleData(state) {
+  const sample = buildSampleState();
+  const empty = buildEmptyState(state.currency, state.theme);
+  const own = ownRows(state);
+  const usedIds = new Set(
+    [...own.transactions, ...own.presets, ...own.bills].flatMap((r) => [r.walletId, r.toWalletId])
+  );
+  const ownBalances = computeWalletBalances({
+    ...state,
+    transactions: own.transactions,
+    wallets: state.wallets.map((w) => ({ ...w, openingBalance: 0 })),
+  });
+  const shownBalances = computeWalletBalances(state);
+
+  const sampleWallets = state.wallets
+    .filter((w) => !own.wallets.includes(w))
+    .flatMap((w) => {
+      const original = sample.wallets.find((x) => x.id === w.id);
+      // A balance the user corrected is their real one, so keep what the wallet shows
+      const isCorrected = original?.openingBalance !== w.openingBalance;
+      if (!isCorrected && original?.name === w.name && !usedIds.has(w.id)) return [];
+      const openingBalance = isCorrected
+        ? roundMoney(shownBalances[w.id].balance - ownBalances[w.id].balance)
+        : 0;
+      return [{ ...w, openingBalance }];
+    });
+  const wallets = [...sampleWallets, ...own.wallets];
+
+  const next = {
+    ...state,
+    ...own,
+    isDemo: false,
+    wallets: wallets.length ? wallets : empty.wallets,
+    budgets: Object.fromEntries(
+      Object.entries(state.budgets).filter(([category]) => !(category in sample.budgets))
+    ),
+    lastBackupAt: '',
+    unsavedChanges: own.transactions.length,
+  };
+  delete next.demoIds;
+  return next;
+}
+
+/** Fields that must hold a number, so that a changed backup can't put text or code in them. */
+const NUMBER_KEYS = [
+  'amount',
+  'toAmount',
+  'openingBalance',
+  'dueDay',
+  'dueMonth',
+  'dueWeekday',
+  'paidAmount',
+  'target',
+  'saved',
+  'value',
+  'balance',
+  'apr',
+  'minPayment',
+];
+
+/** Turn text in the number fields of a record, and of the records inside it, into numbers. */
+function cleanNumbers(row) {
+  NUMBER_KEYS.forEach((k) => {
+    if (typeof row[k] === 'string') row[k] = Number(row[k]) || 0;
+  });
+  [row.splits, row.payments, row.priceHistory].forEach((list) => {
+    if (Array.isArray(list)) list.filter(isRow).forEach(cleanNumbers);
+  });
+}
 
 /** @param {any} row */
 const isRow = (row) => !!row && typeof row === 'object' && !Array.isArray(row);
@@ -663,6 +788,7 @@ export function hasDamagedRows(raw) {
  */
 export function migrateState(raw) {
   const s = raw && typeof raw === 'object' ? raw : buildEmptyState();
+  const savedVersion = Number(s.schemaVersion) || 0;
   s.schemaVersion = SCHEMA_VERSION;
 
   if (
@@ -680,8 +806,16 @@ export function migrateState(raw) {
     s[k] = Array.isArray(s[k]) ? s[k].filter(isRow) : [];
     s[k].forEach((row) => {
       if (!row.id) row.id = uid();
+      cleanNumbers(row);
     });
   });
+  if (s.isDemo && !Array.isArray(s.demoIds)) {
+    // Sample data from before the ids were kept. It was all created within a moment, and the
+    // middle part of an id is the time it was made.
+    const madeAt = (row) => parseInt(String(row?.id).split('_')[1], 36);
+    const start = madeAt(s.transactions[0]);
+    s.demoIds = rowIds(s).filter((id) => /^w_/.test(id) || Math.abs(madeAt({ id }) - start) < 1000);
+  }
   if (!s.budgets || typeof s.budgets !== 'object') s.budgets = {};
   if (!s.fxRates || typeof s.fxRates !== 'object') s.fxRates = { ...DEFAULT_FX_RATES };
   else s.fxRates = { ...DEFAULT_FX_RATES, ...s.fxRates, PKR: 1 };
@@ -689,17 +823,23 @@ export function migrateState(raw) {
   if (typeof s.paydayStartDay !== 'number' || s.paydayStartDay < 1 || s.paydayStartDay > 28) {
     s.paydayStartDay = 1;
   }
-  if (typeof s.zakatNisab !== 'number' || s.zakatNisab < 0) s.zakatNisab = 180000;
   if (typeof s.pinHash !== 'string') s.pinHash = '';
   if (typeof s.lastBackupAt !== 'string') s.lastBackupAt = '';
   if (typeof s.unsavedChanges !== 'number') s.unsavedChanges = 0;
-  if (!s.theme) s.theme = 'light';
+  if (s.theme !== 'dark') s.theme = 'light';
 
+  if (!CURRENCIES[s.currency]) s.currency = 'PKR';
+  // Up to version 2 everyone started with an outdated 180,000, whatever the currency
+  const hasOldNisab = savedVersion < 3 && s.zakatNisab === 180000;
+  if (typeof s.zakatNisab !== 'number' || s.zakatNisab < 0 || hasOldNisab) {
+    s.zakatNisab = defaultNisab(s.currency, s.fxRates);
+  }
   s.wallets.forEach((w) => {
     if (!w.currency || !CURRENCIES[w.currency]) w.currency = s.currency || 'PKR';
   });
   s.bills.forEach((b) => {
     if (!b.cycle) b.cycle = 'monthly';
+    b.dueDay = Math.min(31, Math.max(1, Math.round(b.dueDay) || 1));
     if (!Array.isArray(b.priceHistory) || b.priceHistory.length === 0) {
       b.priceHistory = [{ date: todayISO(), amount: Number(b.amount) || 0 }];
     }

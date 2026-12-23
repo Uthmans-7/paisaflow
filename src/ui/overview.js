@@ -8,17 +8,14 @@
 import { detectPossibleDuplicates, detectSpendingSpikes } from '../domain/analytics.js';
 import {
   billAmountPrimary,
+  billOccurrences,
+  computeBudgetUsage,
   getBudgetCfg,
-  getDueRecurringBills,
-  isBillDueInMonth,
+  getDueBillPayments,
+  isBillLogged,
+  markBillLogged,
 } from '../domain/budgets.js';
-import {
-  calendarMonthInCycle,
-  daysBetween,
-  formatMonthLabel,
-  todayISO,
-  uid,
-} from '../domain/dates.js';
+import { daysBetween, formatMonthLabel, todayISO, uid } from '../domain/dates.js';
 import { computeWalletBalances, getTopMerchants, groupByCategory } from '../domain/ledger.js';
 import { iouRemaining } from '../domain/khata.js';
 import {
@@ -37,7 +34,15 @@ import {
   renderSixMonthTrend,
   renderSpendingHeatmap,
 } from './charts.js';
-import { escapeHTML, removeWithUndo, renderTxRowHTML, showToast } from './dom.js';
+import {
+  escapeHTML,
+  moneyText,
+  privateTooltip,
+  removeWithUndo,
+  renderTxRowHTML,
+  showToast,
+  snapshotForUndo,
+} from './dom.js';
 
 /**
  * Render the entire Overview (Money Flow) tab.
@@ -75,20 +80,22 @@ export function renderOverview(periodTxs) {
   const netEl = document.getElementById('kpi-net');
   netEl.textContent = formatMoney(state, net, true);
   netEl.className = 'kpi-value money-val ' + (net >= 0 ? 'text-in' : 'text-out');
-  document.getElementById('kpi-net-sub').textContent =
+  document.getElementById('kpi-net-sub').innerHTML = moneyText(
     totalIn > 0
       ? net >= 0
         ? `${saveRate}% of income kept`
         : `Overspent by ${formatMoney(state, Math.abs(net))}`
-      : 'Add income to see rate';
+      : 'Add income to see rate'
+  );
 
   document.getElementById('kpi-total-balance').textContent = formatMoney(state, totalBalance);
-  document.getElementById('kpi-iou-sub').textContent =
+  document.getElementById('kpi-iou-sub').innerHTML = moneyText(
     netIou === 0
       ? 'No open IOUs'
       : netIou > 0
         ? `+${formatMoney(state, netIou)} net owed to you`
-        : `${formatMoney(state, netIou)} net you owe`;
+        : `${formatMoney(state, netIou)} net you owe`
+  );
 
   const inByCat = groupByCategory(state, incomeTxs);
   const outByCat = groupByCategory(state, expenseTxs);
@@ -140,7 +147,7 @@ export function renderPresetsBar() {
   wrap.innerHTML = state.presets
     .map(
       (p) => `
-        <span class="preset-chip" data-run-preset="${escapeHTML(p.id)}" role="button" tabindex="0" title="Tap to log ${escapeHTML(p.label)} (${escapeHTML(formatMoneyIn(p.amount, getWalletCurrency(state, p.walletId)))})">
+        <span class="preset-chip" data-run-preset="${escapeHTML(p.id)}" role="button" tabindex="0" title="${privateTooltip(`Tap to log ${p.label} (${formatMoneyIn(p.amount, getWalletCurrency(state, p.walletId))})`)}">
           <span>${p.type === 'income' ? '+' : ''}${escapeHTML(p.label)}</span>
           <span class="preset-chip-amt money-val">${escapeHTML(formatMoneyIn(p.amount, getWalletCurrency(state, p.walletId)))}</span>
           <button type="button" class="preset-del" data-del-preset="${escapeHTML(p.id)}" aria-label="Remove preset">&times;</button>
@@ -155,18 +162,18 @@ export function renderDueBillsBanner() {
   const banner = document.getElementById('due-bills-banner');
   const text = document.getElementById('due-bills-text');
   if (!banner || !text) return;
-  const dueList = getDueRecurringBills(state);
+  const dueList = getDueBillPayments(state);
   if (!dueList.length || ui.dueBillsDismissed) {
     banner.classList.add('hidden');
     return;
   }
   const expTotal = dueList
-    .filter((b) => b.type === 'expense')
-    .reduce((s, b) => s + billAmountPrimary(state, b), 0);
+    .filter(({ bill }) => bill.type === 'expense')
+    .reduce((s, { bill }) => s + billAmountPrimary(state, bill), 0);
   const names =
     dueList
       .slice(0, 2)
-      .map((b) => b.title)
+      .map(({ bill }) => bill.title)
       .join(', ') + (dueList.length > 2 ? ` +${dueList.length - 2} more` : '');
   text.innerHTML = `<strong>${dueList.length} recurring ${dueList.length === 1 ? 'item' : 'items'} due now/soon:</strong> ${escapeHTML(names)}${expTotal > 0 ? ` (<strong class="money-val">${escapeHTML(formatMoney(state, expTotal))}</strong>)` : ''}.`;
   banner.classList.remove('hidden');
@@ -174,38 +181,26 @@ export function renderDueBillsBanner() {
 
 function logAllDueBills() {
   const { state } = store;
-  const dueList = getDueRecurringBills(state);
+  const dueList = getDueBillPayments(state);
   if (!dueList.length) return;
-  const curYm = todayISO().slice(0, 7);
-  const createdIds = new Set();
-  const prevMonths = dueList.map((b) => ({ id: b.id, prev: b.lastLoggedMonth }));
-  dueList.forEach((b) => {
-    const txId = uid();
-    createdIds.add(txId);
-    const dayStr = String(Math.min(Number(b.dueDay) || 1, 28)).padStart(2, '0');
+  const undo = snapshotForUndo(['transactions', 'bills']);
+  dueList.forEach(({ bill, date }) => {
     state.transactions.push({
-      id: txId,
-      type: b.type,
-      amount: Number(b.amount) || 0,
-      date: `${curYm}-${dayStr}`,
-      walletId: b.walletId,
-      category: b.category,
-      note: b.title,
+      id: uid(),
+      type: bill.type,
+      amount: Number(bill.amount) || 0,
+      date,
+      walletId: bill.walletId,
+      category: bill.category,
+      note: bill.title,
       tags: ['fixed'],
     });
-    b.lastLoggedMonth = curYm;
+    markBillLogged(bill, date);
   });
   store.commit();
   showToast(
     `Logged ${dueList.length} due recurring ${dueList.length === 1 ? 'item' : 'items'}!`,
-    () => {
-      store.state.transactions = store.state.transactions.filter((t) => !createdIds.has(t.id));
-      prevMonths.forEach(({ id, prev }) => {
-        const b = store.state.bills.find((x) => x.id === id);
-        if (b) b.lastLoggedMonth = prev;
-      });
-      store.commit();
-    }
+    undo
   );
 }
 
@@ -260,11 +255,13 @@ function renderSafeToSpend(totalIn, totalOut) {
   const timePct = Math.round((dayElapsed / daysInMonth) * 100);
 
   const upcomingBills = (state.bills || [])
-    .filter((b) => {
-      const ym = calendarMonthInCycle(ui.selectedMonth, b.dueDay, state.paydayStartDay || 1);
-      return b.type === 'expense' && b.lastLoggedMonth !== ym && isBillDueInMonth(b, ym);
-    })
-    .reduce((s, b) => s + billAmountPrimary(state, b), 0);
+    .filter((b) => b.type === 'expense')
+    .reduce((sum, b) => {
+      const unpaid = billOccurrences(b, activeRange.start || '', activeRange.end || '').filter(
+        (date) => !isBillLogged(b, date)
+      );
+      return sum + unpaid.length * billAmountPrimary(state, b);
+    }, 0);
 
   const committedOut = totalOut + (isPastMonth ? 0 : upcomingBills);
   const spentPct = base > 0 ? Math.round((committedOut / base) * 100) : 0;
@@ -293,7 +290,9 @@ function renderSafeToSpend(totalIn, totalOut) {
     amtEl.className = 'safe-amount money-val ' + (leftover >= 0 ? 'text-in' : 'text-out');
     pillEl.textContent = leftover >= 0 ? 'Finished under' : 'Overspent';
     pillEl.className = 'status-pill ' + (leftover >= 0 ? 'ok' : 'over');
-    descEl.textContent = `${formatMonthLabel(ui.selectedMonth)} closed with ${formatMoney(state, leftover, true)} net across ${daysInMonth} days.`;
+    descEl.innerHTML = moneyText(
+      `${formatMonthLabel(ui.selectedMonth)} closed with ${formatMoney(state, leftover, true)} net across ${daysInMonth} days.`
+    );
     return;
   }
 
@@ -303,7 +302,9 @@ function renderSafeToSpend(totalIn, totalOut) {
     amtEl.className = 'safe-amount money-val text-out';
     pillEl.textContent = 'Over pace';
     pillEl.className = 'status-pill over';
-    descEl.textContent = `You're ${formatMoney(state, Math.abs(available))} past your ${baseLabel}${upcomingBills > 0 ? ` (including ${formatMoney(state, upcomingBills)} in unlogged bills)` : ''}.`;
+    descEl.innerHTML = moneyText(
+      `You're ${formatMoney(state, Math.abs(available))} past your ${baseLabel}${upcomingBills > 0 ? ` (including ${formatMoney(state, upcomingBills)} in unlogged bills)` : ''}.`
+    );
   } else {
     const perDay = available / daysLeft;
     const aheadOfPace = spentPct > timePct + 12;
@@ -311,7 +312,9 @@ function renderSafeToSpend(totalIn, totalOut) {
     amtEl.className = 'safe-amount money-val ' + (aheadOfPace ? '' : 'text-in');
     pillEl.textContent = aheadOfPace ? 'Tight pace' : 'On track';
     pillEl.className = 'status-pill ' + (aheadOfPace ? 'warn' : 'ok');
-    descEl.textContent = `${formatMoney(state, available)} free${upcomingBills > 0 ? ` (after reserving ${formatMoney(state, upcomingBills)} for unlogged bills)` : ''} ÷ ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.`;
+    descEl.innerHTML = moneyText(
+      `${formatMoney(state, available)} free${upcomingBills > 0 ? ` (after reserving ${formatMoney(state, upcomingBills)} for unlogged bills)` : ''} ÷ ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.`
+    );
   }
 }
 
@@ -378,7 +381,7 @@ function renderInsights(outByCat, totalIn, totalOut, openLent, openBorrowed, per
     const top = outByCat[0];
     const pct = Math.round((top.amount / totalOut) * 100);
     lines.push(
-      `<strong>Biggest drain:</strong> ${escapeHTML(top.name)} took <strong>${formatMoney(state, top.amount)}</strong> (${pct}% of all spending).`
+      `<strong>Biggest drain:</strong> ${escapeHTML(top.name)} took <strong class="money-val">${formatMoney(state, top.amount)}</strong> (${pct}% of all spending).`
     );
   }
 
@@ -386,16 +389,16 @@ function renderInsights(outByCat, totalIn, totalOut, openLent, openBorrowed, per
     const spentPct = Math.round((totalOut / totalIn) * 100);
     if (totalOut <= totalIn) {
       lines.push(
-        `<strong>Cashflow health:</strong> You spent <strong>${spentPct}%</strong> of your income and kept <strong>${formatMoney(state, totalIn - totalOut)}</strong>.`
+        `<strong>Cashflow health:</strong> You spent <strong>${spentPct}%</strong> of your income and kept <strong class="money-val">${formatMoney(state, totalIn - totalOut)}</strong>.`
       );
     } else {
       lines.push(
-        `<strong>Warning:</strong> Spending exceeded income by <strong>${formatMoney(state, totalOut - totalIn)}</strong> (${spentPct}% of income).`
+        `<strong>Warning:</strong> Spending exceeded income by <strong class="money-val">${formatMoney(state, totalOut - totalIn)}</strong> (${spentPct}% of income).`
       );
     }
   } else if (totalOut > 0) {
     lines.push(
-      `<strong>Heads up:</strong> You logged <strong>${formatMoney(state, totalOut)}</strong> in expenses, with no income logged yet for this period.`
+      `<strong>Heads up:</strong> You logged <strong class="money-val">${formatMoney(state, totalOut)}</strong> in expenses, with no income logged yet for this period.`
     );
   }
 
@@ -404,7 +407,7 @@ function renderInsights(outByCat, totalIn, totalOut, openLent, openBorrowed, per
     if (spikes.length > 0) {
       const s = spikes[0];
       lines.push(
-        `<strong>Spending spike:</strong> ${escapeHTML(s.name)} is <strong>+${s.pctUp}%</strong> above your 3-month average (${formatMoney(state, s.avg3)}/mo).`
+        `<strong>Spending spike:</strong> ${escapeHTML(s.name)} is <strong>+${s.pctUp}%</strong> above your 3-month average (${moneyText(formatMoney(state, s.avg3))}/mo).`
       );
     }
   }
@@ -413,24 +416,24 @@ function renderInsights(outByCat, totalIn, totalOut, openLent, openBorrowed, per
   if (dupHits.length > 0) {
     const d = dupHits[0];
     lines.push(
-      `<strong>Possible duplicate charge:</strong> ${escapeHTML(d.note || d.category)} (${formatMoneyIn(d.amount, getWalletCurrency(state, d.walletId))}) appears twice on ${escapeHTML(d.date)}.`
+      `<strong>Possible duplicate charge:</strong> ${escapeHTML(d.note || d.category)} (${moneyText(formatMoneyIn(d.amount, getWalletCurrency(state, d.walletId)))}) appears twice on ${escapeHTML(d.date)}.`
     );
   }
 
   if (openLent > 0 || openBorrowed > 0) {
     const parts = [];
-    if (openLent > 0) parts.push(`<strong>${formatMoney(state, openLent)}</strong> is owed to you`);
+    if (openLent > 0)
+      parts.push(
+        `<strong class="money-val">${formatMoney(state, openLent)}</strong> is owed to you`
+      );
     if (openBorrowed > 0)
-      parts.push(`you owe <strong>${formatMoney(state, openBorrowed)}</strong>`);
+      parts.push(`you owe <strong class="money-val">${formatMoney(state, openBorrowed)}</strong>`);
     lines.push(`<strong>Friends / Khata:</strong> ${parts.join(' and ')}.`);
   }
 
-  const overBudgets = [];
-  Object.entries(state.budgets || {}).forEach(([cat, rawVal]) => {
-    const { limit } = getBudgetCfg(rawVal);
-    const spent = (outByCat.find((x) => x.name === cat) || { amount: 0 }).amount;
-    if (limit > 0 && spent > limit) overBudgets.push(cat);
-  });
+  const overBudgets = computeBudgetUsage(state, periodTxs, ui.selectedMonth)
+    .filter((u) => u.effectiveLimit > 0 && u.spent > u.effectiveLimit)
+    .map((u) => u.category);
   if (overBudgets.length > 0) {
     lines.push(
       `<strong>Over budget:</strong> ${escapeHTML(overBudgets.join(', '))} crossed your monthly limit.`
@@ -557,8 +560,8 @@ export function bindOverviewEvents({ openTxModal, renderLedgerTab }) {
       const wCur = getWalletCurrency(store.state, parsed.walletId || '');
       const typeTag =
         parsed.type === 'income'
-          ? `<strong class="text-in">Income +${escapeHTML(formatMoneyIn(parsed.amount, wCur))}</strong>`
-          : `<strong class="text-out">Expense -${escapeHTML(formatMoneyIn(parsed.amount, wCur))}</strong>`;
+          ? `<strong class="money-val text-in">Income +${escapeHTML(formatMoneyIn(parsed.amount, wCur))}</strong>`
+          : `<strong class="money-val text-out">Expense -${escapeHTML(formatMoneyIn(parsed.amount, wCur))}</strong>`;
       const tagsStr = parsed.tags.length
         ? parsed.tags.map((tg) => `<span class="tag-pill">#${escapeHTML(tg)}</span>`).join(' ')
         : '';

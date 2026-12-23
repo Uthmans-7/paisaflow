@@ -8,7 +8,7 @@
 import { shiftMonth } from './domain/dates.js';
 import { convertCurrency, roundMoney, switchPrimaryCurrency } from './domain/money.js';
 import { store } from './state/store.js';
-import { buildEmptyState } from './storage/schema.js';
+import { countOwnRows, removeSampleData } from './storage/schema.js';
 import { bindBudgetsEvents, renderBudgetsAndBillsTab } from './ui/budgets.js';
 import { bindBackNavigation, scheduleHistorySync } from './ui/backNav.js';
 import {
@@ -33,6 +33,17 @@ import { bindTxModalEvents, openTxModal } from './ui/modals/txModal.js';
 import { bindOverviewEvents, renderOverview } from './ui/overview.js';
 import { bindWealthEvents, renderWalletsTab } from './ui/wealth.js';
 
+function renderDemoBanner() {
+  const { state } = store;
+  document.getElementById('demo-banner')?.classList.toggle('hidden', !state.isDemo);
+  const text = document.getElementById('demo-banner-text');
+  if (!text || !state.isDemo) return;
+  const own = countOwnRows(state);
+  text.textContent = own
+    ? `your ${own === 1 ? 'own item is' : `own ${own} items are`} mixed in with it. Remove the sample data to see only yours. Nothing you added is lost.`
+    : "explore how your income, expenses, wallets, assets, and IOUs connect, then remove it when you're ready to track your own money.";
+}
+
 function renderAll() {
   const { state } = store;
   const activeTheme = state.theme || 'light';
@@ -48,7 +59,7 @@ function renderAll() {
   if (curSel) curSel.value = state.currency || 'PKR';
   const monthLabel = document.getElementById('current-month-label');
   if (monthLabel) monthLabel.textContent = store.getActiveRange().label;
-  document.getElementById('demo-banner')?.classList.toggle('hidden', !state.isDemo);
+  renderDemoBanner();
 
   const periodTxs = store.getPeriodTxs();
   const txBadge = document.getElementById('tx-count-badge');
@@ -147,9 +158,16 @@ function bindShellEvents() {
   });
 
   document.getElementById('clear-demo-btn')?.addEventListener('click', () => {
-    if (!confirm('Clear sample data and start fresh with your own Cash & Bank wallets?')) return;
-    store.replaceState(buildEmptyState(store.state.currency, store.state.theme));
-    showToast('Started fresh! Add your wallet balances or first entry.');
+    const previous = store.state;
+    const own = countOwnRows(previous);
+    const message = own
+      ? `Remove the sample data? The ${own === 1 ? 'item' : `${own} items`} you added will stay.`
+      : 'Remove the sample data and start fresh with your own Cash & Bank wallets?';
+    if (!confirm(message)) return;
+    store.replaceState(removeSampleData(previous));
+    showToast('Sample data removed. Add your wallet balances or an entry.', () =>
+      store.replaceState(previous)
+    );
   });
 
   document.querySelectorAll('.close-modal').forEach((btn) => {
@@ -239,6 +257,14 @@ function bindShellEvents() {
         e.preventDefault();
         handlePinBackspace();
       }
+      return;
+    }
+
+    // Entries, presets and chart months act as buttons, so Enter and Space must press them
+    const target = /** @type {HTMLElement} */ (e.target);
+    if ((e.key === 'Enter' || e.key === ' ') && target.matches?.('[role="button"]')) {
+      e.preventDefault();
+      target.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
       return;
     }
 

@@ -26,6 +26,16 @@ export function daysBetween(fromIso, toIso) {
 }
 
 /**
+ * Move an ISO date by whole days.
+ * @param {string} iso
+ * @param {number} days
+ * @returns {string}
+ */
+export function addDays(iso, days) {
+  return new Date(Date.parse(iso) + days * 86400000).toISOString().slice(0, 10);
+}
+
+/**
  * Today's date in YYYY-MM-DD format.
  * @param {Date} [now]
  * @returns {string}

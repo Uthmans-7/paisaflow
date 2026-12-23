@@ -78,6 +78,25 @@ export async function deleteReceipt(txId) {
 }
 
 /**
+ * Delete every stored receipt image.
+ * @returns {Promise<boolean>} whether they are really gone
+ */
+export async function clearReceipts() {
+  try {
+    const db = await receiptDbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(RECEIPT_STORE, 'readwrite');
+      tx.objectStore(RECEIPT_STORE).clear();
+      tx.oncomplete = () => resolve(undefined);
+      tx.onerror = () => reject(tx.error);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Resize and compress a local image file to a lightweight JPEG data URL.
  * @param {File} file
  * @param {number} [maxSide=900]

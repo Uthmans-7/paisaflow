@@ -9,7 +9,7 @@
  * - Category 6-Month Trend Drill-Down Modal
  */
 
-import { billAmountPrimary, isBillDueInMonth } from '../domain/budgets.js';
+import { billAmountPrimary, billOccurrences, isBillLogged } from '../domain/budgets.js';
 import {
   formatDateHeading,
   formatMonthLabel,
@@ -20,7 +20,7 @@ import {
 } from '../domain/dates.js';
 import { formatCompact, formatMoney, txAmountPrimary, txCategorySlices } from '../domain/money.js';
 import { store } from '../state/store.js';
-import { escapeHTML, openModal, renderTxRowHTML } from './dom.js';
+import { escapeHTML, moneyText, privateTooltip, openModal, renderTxRowHTML } from './dom.js';
 
 /**
  * Render Cashflow Sankey diagram (Income sources → Pool → Expenses + Savings).
@@ -99,7 +99,7 @@ export function renderFlowSVG(inList, outList, totalIn, totalOut) {
     paths += `<rect x="${leftX}" y="${n.y}" width="${nodeW}" height="${n.h}" rx="3" fill="${color}" />`;
     labels += `
       <text x="${leftX - 10}" y="${y1 - 2}" text-anchor="end" font-size="12" font-weight="600" fill="var(--text)">${escapeHTML(n.name)}</text>
-      <text x="${leftX - 10}" y="${y1 + 12}" text-anchor="end" font-size="11.5" fill="var(--text-muted)">${escapeHTML(formatMoney(state, n.amount))}</text>
+      <text class="money-val" x="${leftX - 10}" y="${y1 + 12}" text-anchor="end" font-size="11.5" fill="var(--text-muted)">${escapeHTML(formatMoney(state, n.amount))}</text>
     `;
     hubLeftCursor += segH;
   });
@@ -116,14 +116,14 @@ export function renderFlowSVG(inList, outList, totalIn, totalOut) {
     const pct = Math.round((n.amount / totalPool) * 100);
     labels += `
       <text x="${rightX + nodeW + 10}" y="${y2 - 2}" text-anchor="start" font-size="12" font-weight="600" fill="var(--text)">${escapeHTML(n.name)}</text>
-      <text x="${rightX + nodeW + 10}" y="${y2 + 12}" text-anchor="start" font-size="11.5" fill="var(--text-muted)">${escapeHTML(formatMoney(state, n.amount))} (${pct}%)</text>
+      <text class="money-val" x="${rightX + nodeW + 10}" y="${y2 + 12}" text-anchor="start" font-size="11.5" fill="var(--text-muted)">${escapeHTML(formatMoney(state, n.amount))} (${pct}%)</text>
     `;
     hubRightCursor += segH;
   });
 
   const hubRect = `
     <rect x="${midX - 8}" y="${hubY}" width="16" height="${hubH}" rx="4" fill="var(--text)" fill-opacity="0.82" />
-    <text x="${midX}" y="${hubY - 8}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-muted)">TOTAL POOL: ${escapeHTML(formatMoney(state, totalPool))}</text>
+    <text class="money-val" x="${midX}" y="${hubY - 8}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-muted)">TOTAL POOL: ${escapeHTML(formatMoney(state, totalPool))}</text>
   `;
 
   container.innerHTML = `
@@ -171,9 +171,9 @@ export function renderSixMonthTrend() {
   const activeMonth = months.find((m) => m.ym === ui.selectedMonth) || months[months.length - 1];
   readoutEl.innerHTML = `
     <span><strong>${escapeHTML(activeMonth.fullLabel)}</strong></span>
-    <span>In: <strong class="text-in">${escapeHTML(formatMoney(state, activeMonth.inc))}</strong></span>
-    <span>Out: <strong class="text-out">${escapeHTML(formatMoney(state, activeMonth.exp))}</strong></span>
-    <span>Net: <strong class="${activeMonth.net >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(state, activeMonth.net, true))}</strong></span>
+    <span>In: <strong class="money-val text-in">${escapeHTML(formatMoney(state, activeMonth.inc))}</strong></span>
+    <span>Out: <strong class="money-val text-out">${escapeHTML(formatMoney(state, activeMonth.exp))}</strong></span>
+    <span>Net: <strong class="money-val ${activeMonth.net >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(state, activeMonth.net, true))}</strong></span>
   `;
 
   const W = 720;
@@ -191,7 +191,7 @@ export function renderSixMonthTrend() {
   [0.5, 1].forEach((ratio) => {
     const y = padT + chartH * (1 - ratio);
     grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4" />`;
-    grid += `<text x="${padL + 2}" y="${y - 4}" font-size="11" fill="var(--text-faint)">${escapeHTML(formatCompact(maxVal * ratio))}</text>`;
+    grid += `<text class="money-val" x="${padL + 2}" y="${y - 4}" font-size="11" fill="var(--text-faint)">${escapeHTML(formatCompact(maxVal * ratio))}</text>`;
   });
   grid += `<line x1="${padL}" y1="${padT + chartH}" x2="${W - padR}" y2="${padT + chartH}" stroke="var(--border-strong)" />`;
 
@@ -209,7 +209,7 @@ export function renderSixMonthTrend() {
         <rect x="${cx - barW - barGap / 2}" y="${padT + chartH - inH}" width="${barW}" height="${inH}" rx="4" fill="var(--in)" fill-opacity="${isSelected ? '0.95' : '0.72'}" />
         <rect x="${cx + barGap / 2}" y="${padT + chartH - outH}" width="${barW}" height="${outH}" rx="4" fill="var(--out)" fill-opacity="${isSelected ? '0.95' : '0.72'}" />
         <text x="${cx}" y="${padT + chartH + 17}" text-anchor="middle" font-size="12" font-weight="${isSelected ? '700' : '500'}" fill="${isSelected ? 'var(--text)' : 'var(--text-muted)'}">${escapeHTML(m.shortLabel)}</text>
-        ${m.inc > 0 || m.exp > 0 ? `<text x="${cx}" y="${padT + chartH - Math.max(inH, outH) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="${netColor}">${m.net >= 0 ? '+' : '-'}${escapeHTML(formatCompact(Math.abs(m.net)))}</text>` : ''}
+        ${m.inc > 0 || m.exp > 0 ? `<text class="money-val" x="${cx}" y="${padT + chartH - Math.max(inH, outH) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="${netColor}">${m.net >= 0 ? '+' : '-'}${escapeHTML(formatCompact(Math.abs(m.net)))}</text>` : ''}
       </g>
     `;
   });
@@ -283,7 +283,7 @@ export function renderSpendingHeatmap() {
 
     const amtText = info.out > 0 ? formatCompact(info.out) : !isFuture ? '0' : '';
     cells.push(`
-      <button type="button" class="${cls}" data-heatmap-day="${iso}" title="${escapeHTML(iso)}: Spent ${escapeHTML(formatMoney(state, info.out))}${info.inAmt > 0 ? `, In ${escapeHTML(formatMoney(state, info.inAmt))}` : ''}">
+      <button type="button" class="${cls}" data-heatmap-day="${iso}" title="${privateTooltip(`${iso}: Spent ${formatMoney(state, info.out)}${info.inAmt > 0 ? `, In ${formatMoney(state, info.inAmt)}` : ''}`)}">
         ${info.inAmt > 0 ? '<span class="heatmap-in-dot" title="Income recorded"></span>' : ''}
         <span class="heatmap-day-num">${d}</span>
         <span class="heatmap-amt money-val">${escapeHTML(amtText)}</span>
@@ -373,15 +373,11 @@ export function renderCashflowForecast(currentTotalBalance) {
   for (let offset = 0; offset <= 30; offset++) {
     const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-    const ym = iso.slice(0, 7);
-    const dayOfMonth = dt.getDate();
 
     if (offset > 0) {
       if (ui.forecastIncludeAvgSpend && avgDailyVar > 0) running -= avgDailyVar;
       (state.bills || []).forEach((b) => {
-        const daysInM = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
-        const effectiveDue = Math.min(Number(b.dueDay) || 1, daysInM);
-        if (effectiveDue === dayOfMonth && b.lastLoggedMonth !== ym && isBillDueInMonth(b, ym)) {
+        if (billOccurrences(b, iso, iso).length && !isBillLogged(b, iso)) {
           const amount = billAmountPrimary(state, b);
           const delta = b.type === 'income' ? amount : -amount;
           running += delta;
@@ -461,15 +457,15 @@ export function renderCashflowForecast(currentTotalBalance) {
       <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
       <circle cx="${coords[0].x.toFixed(1)}" cy="${coords[0].y.toFixed(1)}" r="3.5" fill="${strokeCol}"></circle>
       <circle cx="${coords[30].x.toFixed(1)}" cy="${coords[30].y.toFixed(1)}" r="4" fill="${strokeCol}"></circle>
-      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${escapeHTML(formatCompact(highBound))}</text>
-      <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${escapeHTML(formatCompact(lowBound))}</text>
+      <text class="money-val" x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${escapeHTML(formatCompact(highBound))}</text>
+      <text class="money-val" x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="10.5" fill="var(--text-muted)">${escapeHTML(formatCompact(lowBound))}</text>
       ${xLabels}
     </svg>
     <div class="tx-summary-bar" style="margin:6px 0 0">
       <span>Now: <strong class="money-val">${escapeHTML(formatMoney(state, currentTotalBalance))}</strong></span>
       <span>30d Low: <strong class="money-val ${minBal < 0 ? 'text-out' : ''}">${escapeHTML(formatMoney(state, minBal))}</strong></span>
       <span>In 30 Days: <strong class="money-val ${endBal >= currentTotalBalance ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(state, endBal))}</strong></span>
-      ${ui.forecastIncludeAvgSpend ? `<span>Incl. ${escapeHTML(formatMoney(state, avgDailyVar))}/day avg spend</span>` : ''}
+      ${ui.forecastIncludeAvgSpend ? `<span>Incl. ${moneyText(formatMoney(state, avgDailyVar))}/day avg spend</span>` : ''}
     </div>
   `;
 
@@ -529,8 +525,8 @@ export function renderNetWorthChart(balances, netAssetsOffset = 0) {
 
   const delta = points[points.length - 1].val - points[0].val;
   readout.innerHTML = `
-    <span>Now: <strong>${escapeHTML(formatMoney(state, currentTotal))}</strong></span>
-    <span>6m change: <strong class="${delta >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(state, delta, true))}</strong></span>
+    <span>Now: <strong class="money-val">${escapeHTML(formatMoney(state, currentTotal))}</strong></span>
+    <span>6m change: <strong class="money-val ${delta >= 0 ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(state, delta, true))}</strong></span>
   `;
 
   const vals = points.map((p) => p.val);
@@ -559,7 +555,7 @@ export function renderNetWorthChart(balances, netAssetsOffset = 0) {
     .map(
       (c) => `
         <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--in)" stroke="var(--surface)" stroke-width="2" />
-        <text x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">${escapeHTML(formatCompact(c.val))}</text>
+        <text class="money-val" x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">${escapeHTML(formatCompact(c.val))}</text>
         <text x="${c.x}" y="${padT + chartH + 18}" text-anchor="middle" font-size="12" fill="var(--text-muted)">${escapeHTML(c.shortLabel)}</text>
       `
     )
@@ -640,7 +636,7 @@ export function openCategoryTrendModal(categoryName) {
     .map(
       (c) => `
       <circle cx="${c.x}" cy="${c.y}" r="4.5" fill="var(--out)" stroke="var(--surface)" stroke-width="2" />
-      <text x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">${escapeHTML(formatCompact(c.amount))}</text>
+      <text class="money-val" x="${c.x}" y="${c.y - 9}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">${escapeHTML(formatCompact(c.amount))}</text>
       <text x="${c.x}" y="${padT + cH + 18}" text-anchor="middle" font-size="12" fill="var(--text-muted)">${escapeHTML(c.shortLabel)}</text>
     `
     )

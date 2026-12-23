@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Only the app's own files may run as code, and data can't be sent anywhere else -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <title>PaisaFlow — Offline Personal Finance & Cashflow Tracker</title>
   <meta name="description" content="A clean, 100% offline personal finance tracker that clearly shows where your money comes from, where it goes, your wallet balances, budgets, and lent/borrowed money." />
   <meta name="theme-color" content="#245c49" />
@@ -102,10 +104,10 @@
     <!-- Demo Banner (shown only while sample data is active) -->
     <div id="demo-banner" class="demo-banner hidden" role="status">
       <div class="demo-banner-text">
-        <strong>Sample data loaded</strong> — explore how your income, expenses, wallets, assets, and IOUs connect, then clear it when you're ready to track your own money.
+        <strong>Sample data loaded</strong> — <span id="demo-banner-text"></span>
       </div>
       <div class="demo-banner-actions">
-        <button id="clear-demo-btn" class="btn-secondary btn-sm" type="button">Start Fresh (Clear Demo)</button>
+        <button id="clear-demo-btn" class="btn-secondary btn-sm" type="button">Remove Sample Data</button>
       </div>
     </div>
 
@@ -819,9 +821,21 @@
             <span>Amount (per cycle)</span>
             <input id="bill-amount" class="input" type="number" inputmode="decimal" step="0.01" min="1" required />
           </label>
-          <label class="field">
+          <label id="bill-day-field" class="field">
             <span>Due Day of Month (1–31)</span>
             <input id="bill-day" class="input" type="number" inputmode="numeric" min="1" max="31" value="5" required />
+          </label>
+          <label id="bill-weekday-field" class="field hidden">
+            <span>Due Every</span>
+            <select id="bill-weekday" class="select">
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5">Friday</option>
+              <option value="6">Saturday</option>
+              <option value="0">Sunday</option>
+            </select>
           </label>
         </div>
         <label id="bill-month-field" class="field hidden">
@@ -1050,7 +1064,8 @@
         <p class="panel-desc">Automatically sums your Liquid Wallets + Zakat-Eligible Assets + Money Owed to You, minus Debts &amp; Payable IOUs.</p>
         <label class="field">
           <span>Nisab Threshold (editable — e.g. 52.5 Tola Silver value)</span>
-          <input id="zakat-nisab-input" class="input" type="number" inputmode="decimal" step="any" min="0" value="180000" />
+          <input id="zakat-nisab-input" class="input" type="number" inputmode="decimal" step="any" min="0" />
+          <span class="item-sub">Starts at Pakistan's official figure for 2026, Rs. 503,529. Update it when the new one is announced.</span>
         </label>
         <div id="zakat-results" class="form-stack"></div>
         <div class="modal-footer">
@@ -1557,7 +1572,7 @@
   </div>
 
   <!-- FULL-SCREEN PIN LOCK OVERLAY -->
-  <div id="pin-lock-overlay" class="pin-overlay hidden" role="dialog" aria-modal="true" aria-label="PaisaFlow PIN Lock">
+  <div id="pin-lock-overlay" class="pin-overlay hidden" tabindex="-1" role="dialog" aria-modal="true" aria-label="PaisaFlow PIN Lock">
     <div class="pin-card">
       <div class="brand-mark pin-brand-mark" aria-hidden="true">PF</div>
       <h2 class="pin-title">PaisaFlow Locked</h2>
@@ -1585,15 +1600,15 @@
     </div>
   </div>
 
-  <!-- MOBILE STICKY BOTTOM NAV & FLOATING QUICK-ADD FAB -->
+  <!-- MOBILE STICKY BOTTOM NAV WITH THE ADD BUTTON -->
   <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile sections">
     <button type="button" class="mobile-nav-btn active" data-mobile-tab="overview"><span class="mnav-ico">◈</span><span>Flow</span></button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="transactions"><span class="mnav-ico">☰</span><span>Ledger</span></button>
+    <button id="mobile-add-btn" class="mobile-add-btn" type="button" aria-label="Add Entry">+</button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="wallets"><span class="mnav-ico">❖</span><span>Wealth</span></button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="budgets"><span class="mnav-ico">◔</span><span>Subs</span></button>
     <button type="button" class="mobile-nav-btn" data-mobile-tab="ious"><span class="mnav-ico">⇄</span><span>Khata</span><span id="mobile-iou-dot" class="mobile-nav-dot hidden"></span></button>
   </nav>
-  <button id="mobile-fab-add" class="mobile-fab" type="button" aria-label="Add Entry" title="Add Entry">+</button>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 

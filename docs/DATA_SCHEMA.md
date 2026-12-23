@@ -8,11 +8,11 @@ All financial data in PaisaFlow is stored locally on the user's device:
 
 ---
 
-## 1. Root State Object (`schemaVersion: 2`)
+## 1. Root State Object (`schemaVersion: 3`)
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "isDemo": false,
   "currency": "PKR",
   "theme": "light",
@@ -33,7 +33,7 @@ All financial data in PaisaFlow is stored locally on the user's device:
   "rules": [],
   "fxRates": { "PKR": 1, "USD": 278, "EUR": 302, "GBP": 352, "AED": 75.7, "INR": 3.3 },
   "paydayStartDay": 1,
-  "zakatNisab": 180000,
+  "zakatNisab": 503529,
   "pinHash": "",
   "lastBackupAt": "",
   "unsavedChanges": 0
@@ -116,6 +116,7 @@ Keyed by expense category name inside `state.budgets`:
 }
 ```
 - `cycle`: `"weekly" | "monthly" | "quarterly" | "yearly"`.
+- `dueWeekday` (0 Sunday to 6 Saturday) and `lastLoggedDate`: used by weekly bills only. Older bills without `dueWeekday` use the weekday they were added.
 - `dueMonth`: 1 to 12, used by quarterly and yearly bills only. Older bills without it use the month they were added.
 
 ### Khata / IOU Record
@@ -164,6 +165,8 @@ Exported via `src/storage/crypto.js` (`encryptStateToBlob`):
 ## 4. Safe Schema Migrations
 
 `migrateState(raw)` in `src/storage/schema.js` runs on every app load and every backup restore (both JSON and encrypted `.paisaflow`):
-- Upgrades legacy v1 backups cleanly to `schemaVersion: 2`.
+- Version 3 replaces the old default `zakatNisab` of 180,000 with the 2026 official figure.
+- `demoIds` lists the ids of the sample records while `isDemo` is true, so that removing them keeps the user's own.
+- Upgrades legacy v1 backups cleanly to `schemaVersion: 3`.
 - Backfills missing arrays (`presets`, `assets`, `debts`, `rules`, `goals`, `bills`, `ious`), default `fxRates` (`PKR: 1`), `paydayStartDay`, `zakatNisab`, wallet currencies, bill `cycle` + `priceHistory`, and Khata `paidAmount` + `payments`.
 - Ensures zero user data loss across app updates.

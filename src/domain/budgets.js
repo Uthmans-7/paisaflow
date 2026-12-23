@@ -3,7 +3,14 @@
  * Pure rollover budget, subscription monthly-equivalent burn, and due-bill helpers.
  */
 
-import { cycleMonthFor, getMonthCycleBounds, shiftMonth, todayISO } from './dates.js';
+import {
+  addDays,
+  cycleMonthFor,
+  daysBetween,
+  getMonthCycleBounds,
+  shiftMonth,
+  todayISO,
+} from './dates.js';
 import { convertCurrency, getWalletCurrency, txCategorySlices } from './money.js';
 
 /**
@@ -60,6 +67,74 @@ export function isBillDueInMonth(bill, ym) {
   return (Number(ym.slice(5, 7)) - dueMonth + 12) % step === 0;
 }
 
+/** @param {any} bill @returns {string} date the bill was added, if known */
+const billAddedOn = (bill) => bill.priceHistory?.[0]?.date || '';
+
+/** @param {string} iso @returns {number} 0 (Sunday) to 6 (Saturday) */
+const weekdayOf = (iso) => new Date(Date.parse(iso)).getUTCDay();
+
+/**
+ * Weekday a weekly bill falls on. Bills saved before this field existed use the weekday they
+ * were added.
+ * @param {any} bill
+ * @returns {number} 0 (Sunday) to 6 (Saturday)
+ */
+export function getBillDueWeekday(bill) {
+  const saved = bill.dueWeekday;
+  if (Number.isInteger(saved) && saved >= 0 && saved <= 6) return saved;
+  return weekdayOf(billAddedOn(bill)) || 0;
+}
+
+/**
+ * Every date a bill falls due in a period, both ends included.
+ * @param {any} bill
+ * @param {string} start
+ * @param {string} end
+ * @returns {string[]}
+ */
+export function billOccurrences(bill, start, end) {
+  const dates = [];
+  if (bill.cycle === 'weekly') {
+    const added = billAddedOn(bill);
+    const from = added > start ? added : start;
+    const wait = (getBillDueWeekday(bill) - weekdayOf(from) + 7) % 7;
+    for (let d = addDays(from, wait); d <= end; d = addDays(d, 7)) dates.push(d);
+    return dates;
+  }
+  for (let ym = start.slice(0, 7); ym <= end.slice(0, 7); ym = shiftMonth(ym, 1)) {
+    const lastDay = Number(getMonthCycleBounds(ym).end.slice(8));
+    const day = Math.min(Number(bill.dueDay) || 1, lastDay);
+    const date = `${ym}-${String(day).padStart(2, '0')}`;
+    if (date >= start && date <= end && isBillDueInMonth(bill, ym)) dates.push(date);
+  }
+  return dates;
+}
+
+/**
+ * Whether the payment due on a date is already in the ledger.
+ * @param {any} bill
+ * @param {string} date
+ * @returns {boolean}
+ */
+export function isBillLogged(bill, date) {
+  if (bill.cycle !== 'weekly') return bill.lastLoggedMonth === date.slice(0, 7);
+  // Weekly bills used to be logged once a month, on their day of the month
+  const legacy = bill.lastLoggedMonth
+    ? `${bill.lastLoggedMonth}-${String(bill.dueDay || 1).padStart(2, '0')}`
+    : '';
+  return date <= (bill.lastLoggedDate || legacy);
+}
+
+/**
+ * Remember that the payment due on a date was logged.
+ * @param {any} bill mutated in place
+ * @param {string} date
+ */
+export function markBillLogged(bill, date) {
+  bill.lastLoggedMonth = date.slice(0, 7);
+  if (bill.cycle === 'weekly') bill.lastLoggedDate = date;
+}
+
 /**
  * Next due date of a bill, today included.
  * @param {any} bill
@@ -67,19 +142,9 @@ export function isBillDueInMonth(bill, ym) {
  * @returns {{ date: string, inDays: number }}
  */
 export function getNextBillDue(bill, now = new Date()) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  for (let i = 0; ; i++) {
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + i + 1, 0).getDate();
-    const due = new Date(
-      now.getFullYear(),
-      now.getMonth() + i,
-      Math.min(Number(bill.dueDay) || 1, lastDay)
-    );
-    const date = todayISO(due);
-    if (due >= today && isBillDueInMonth(bill, date.slice(0, 7))) {
-      return { date, inDays: Math.round((due.getTime() - today.getTime()) / 86400000) };
-    }
-  }
+  const today = todayISO(now);
+  const date = billOccurrences(bill, today, addDays(today, 366))[0];
+  return { date, inDays: daysBetween(today, date) };
 }
 
 /**
@@ -97,18 +162,23 @@ export function billMonthlyEquivalent(state, bill) {
 }
 
 /**
- * Recurring bills/subscriptions unlogged this month and due now, overdue, or within 3 days.
+ * Bill payments that are not logged yet and are overdue or due within 3 days. Looks at this
+ * month, or at the last 4 weeks for weekly bills, which can have several.
  * @param {any} state
  * @param {Date} [now]
- * @returns {any[]}
+ * @returns {Array<{ bill: any, date: string }>}
  */
-export function getDueRecurringBills(state, now = new Date()) {
-  const curYm = todayISO(now).slice(0, 7);
-  const todayDom = now.getDate();
-  return (state.bills || []).filter((b) => {
-    if (b.lastLoggedMonth === curYm || !isBillDueInMonth(b, curYm)) return false;
-    const due = Math.min(Number(b.dueDay) || 1, 28);
-    return due <= todayDom + 3;
+export function getDueBillPayments(state, now = new Date()) {
+  const today = todayISO(now);
+  const soon = addDays(today, 3);
+  const { start, end } = getMonthCycleBounds(today.slice(0, 7));
+  return (state.bills || []).flatMap((bill) => {
+    const isWeekly = bill.cycle === 'weekly';
+    const from = isWeekly ? addDays(today, -27) : start;
+    const to = isWeekly || soon < end ? soon : end;
+    return billOccurrences(bill, from, to)
+      .filter((date) => !isBillLogged(bill, date))
+      .map((date) => ({ bill, date }));
   });
 }
 

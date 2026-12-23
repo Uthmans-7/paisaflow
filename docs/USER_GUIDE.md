@@ -27,7 +27,7 @@ Tap **`🎤`** next to Quick-Log and speak *"chai 250 cash"* or *"groceries 3500
 ### C. 1-Tap Presets
 Tap any pinned chip (*Chai*, *Office Lunch*, *Fuel Refill*) to log instantly with 1 tap. Tap **`+ Preset`** to add your own daily habits.
 
-### D. Full Entry Modal (`+ Add Entry` / Mobile `+` FAB / Keyboard `N`)
+### D. Full Entry Modal (`+ Add Entry` / Mobile `+` in the bottom bar / Keyboard `N`)
 - Tap **`+100`, `+500`, `+1k`, `+5k`** quick-amount chips to build amounts quickly on mobile.
 - **Split Categories:** Toggle *Split across multiple categories* (e.g., Imtiaz supermarket bill split across Groceries + Shopping).
 - **Split with Friend (Auto-Khata):** Toggle *Split with Friend*, enter their name + share (or tap **50% Split**), and PaisaFlow automatically logs a linked *Owes you* Khata IOU.
@@ -51,7 +51,7 @@ Open **Transactions → Import CSV**, upload any bank/wallet `.csv` file, confir
 
 ## 4. Understanding Where Your Money Goes (Overview Tab)
 - **Safe-to-Spend Daily Pace:** Divides remaining free cash (after reserving unlogged recurring bills) by days remaining in your cycle.
-- **1-Tap Due Bills Banner:** Alerts you when recurring bills are due today, overdue, or within 3 days — tap **Log All Due** in one click (with Undo).
+- **1-Tap Due Bills Banner:** Alerts you when recurring bills are due today, overdue, or within 3 days — tap **Log All Due** in one click (with Undo). A weekly bill has its own weekday and is listed once for each week not logged yet, going back up to 4 weeks.
 - **Cashflow Map (Sankey):** Visually traces every income source on the left to expense categories and savings on the right.
 - **6-Month Trend:** Click any month bar to jump straight into that month.
 - **Spending Calendar Heatmap:** Green days = zero spend; tap any day to inspect or add entries on that date.

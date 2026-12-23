@@ -21,6 +21,7 @@ import { renderNetWorthChart } from './charts.js';
 import {
   closeModal,
   escapeHTML,
+  moneyText,
   openModal,
   removeWithUndo,
   showToast,
@@ -121,13 +122,18 @@ function renderAssetsAndDebtsGrids() {
     } else {
       dWrap.innerHTML = state.debts
         .map((d) => {
-          const monthsEst = d.minPayment > 0 ? Math.ceil(d.balance / d.minPayment) : 0;
+          const payoff = simulateDebtPayoff([d], 0, 'snowball');
+          const timeLeft = !payoff.isPaidOff
+            ? ' · over 30 years at this payment'
+            : payoff.months
+              ? ` · ~${payoff.months}m`
+              : '';
           return `
             <div class="bill-item">
               <div class="item-top">
                 <div>
                   <div class="item-title">${escapeHTML(d.name)}</div>
-                  <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${escapeHTML(formatMoney(state, d.minPayment))}/mo${monthsEst ? ` &middot; ~${monthsEst}m` : ''}</div>
+                  <div class="item-sub">${Number(d.apr) > 0 ? `${d.apr}% APR` : '0% Interest / EMI'} &middot; Min ${moneyText(formatMoney(state, d.minPayment))}/mo${escapeHTML(timeLeft)}</div>
                 </div>
                 <div class="item-actions">
                   <strong class="money-val text-out">-${escapeHTML(formatMoney(state, d.balance))}</strong>
@@ -180,7 +186,7 @@ function renderGoalsGrid() {
           <div class="bar-track">
             <div class="bar-fill ${pct >= 100 ? 'in' : 'time'}" style="width: ${pct}%"></div>
           </div>
-          <div class="kpi-meta">${escapeHTML(paceText)}</div>
+          <div class="kpi-meta">${moneyText(paceText)}</div>
           <div class="wallet-actions">
             <button class="btn-secondary btn-sm" data-contrib-goal="${escapeHTML(g.id)}" type="button">+ Contribute</button>
             <button class="btn-ghost btn-sm" data-edit-goal="${escapeHTML(g.id)}" type="button">Edit</button>
@@ -300,8 +306,9 @@ export function openGoalContribModal(goalId) {
   if (!g) return;
   /** @type {HTMLFormElement} */ (document.getElementById('goal-contrib-form')).reset();
   /** @type {HTMLInputElement} */ (document.getElementById('goal-contrib-id')).value = g.id;
-  document.getElementById('goal-contrib-desc').textContent =
-    `Adding toward "${g.name}" (${formatMoney(store.state, g.saved)} of ${formatMoney(store.state, g.target)}).`;
+  document.getElementById('goal-contrib-desc').innerHTML = moneyText(
+    `Adding toward "${g.name}" (${formatMoney(store.state, g.saved)} of ${formatMoney(store.state, g.target)}).`
+  );
   const wSel = document.getElementById('goal-contrib-wallet');
   wSel.innerHTML =
     `<option value="none">Track progress only (don't move wallets)</option>` +
@@ -358,23 +365,27 @@ export function renderPayoffComparison() {
     return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   };
 
+  const resultHTML = (plan) =>
+    plan.isPaidOff
+      ? `<div>Debt-free in <strong>${plan.months} months</strong> (${escapeHTML(fmtDate(plan.months))})</div>
+        <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, plan.totalInterest))}</strong></div>`
+      : `<div><strong class="text-out">Not paid off within 30 years.</strong> The payments barely cover the interest, or don't cover it. Raise the extra monthly payment.</div>`;
+
   wrap.innerHTML = `
     <div class="tx-summary-bar" style="margin:0">
       <span>Total Debt: <strong class="text-out money-val">${escapeHTML(formatMoney(state, totalDebt))}</strong></span>
       <span>Monthly Outflow: <strong class="money-val">${escapeHTML(formatMoney(state, totalMin + extra))}/mo</strong></span>
     </div>
     <div class="payoff-grid">
-      <div class="payoff-card ${snow.totalInterest <= aval.totalInterest ? 'winner' : ''}">
+      <div class="payoff-card ${snow.isPaidOff && snow.totalInterest <= aval.totalInterest ? 'winner' : ''}">
         <strong>Snowball (Smallest Balance First)</strong>
-        <div>Debt-free in <strong>${snow.months} months</strong> (${escapeHTML(fmtDate(snow.months))})</div>
-        <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, snow.totalInterest))}</strong></div>
+        ${resultHTML(snow)}
         <div class="item-sub">Payoff order: ${escapeHTML(snow.order.join(' → ') || '—')}</div>
       </div>
-      <div class="payoff-card ${aval.totalInterest <= snow.totalInterest ? 'winner' : ''}">
+      <div class="payoff-card ${aval.isPaidOff && aval.totalInterest <= snow.totalInterest ? 'winner' : ''}">
         <strong>Avalanche (Highest APR First)</strong>
-        <div>Debt-free in <strong>${aval.months} months</strong> (${escapeHTML(fmtDate(aval.months))})</div>
-        <div>Total interest: <strong class="money-val text-out">${escapeHTML(formatMoney(state, aval.totalInterest))}</strong></div>
-        <div class="item-sub">${savedInt > 1 ? `Saves ${escapeHTML(formatMoney(state, savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
+        ${resultHTML(aval)}
+        <div class="item-sub">${!aval.isPaidOff || !snow.isPaidOff ? '' : savedInt > 1 ? `Saves ${moneyText(formatMoney(state, savedInt))} vs Snowball` : 'Tied on interest (0% / low APR)'}</div>
       </div>
     </div>
   `;
@@ -404,7 +415,7 @@ export function renderZakatEstimator() {
     <div class="security-card">
       <div>
         <strong>Estimated Annual Zakat (2.5%)</strong>
-        <div class="item-sub">${z.eligible ? `Above Nisab (${formatMoney(state, z.nisab)})` : `Below Nisab threshold (${formatMoney(state, z.nisab)})`}</div>
+        <div class="item-sub">${moneyText(z.eligible ? `Above Nisab (${formatMoney(state, z.nisab)})` : `Below Nisab threshold (${formatMoney(state, z.nisab)})`)}</div>
       </div>
       <strong class="money-val ${z.eligible ? 'text-in' : ''}" style="font-size:18px">${escapeHTML(formatMoney(state, z.zakatDue))}</strong>
     </div>
@@ -427,7 +438,7 @@ export function bindWealthEvents() {
   });
   document.getElementById('open-zakat-modal-btn')?.addEventListener('click', () => {
     /** @type {HTMLInputElement} */ (document.getElementById('zakat-nisab-input')).value = String(
-      roundMoney(store.state.zakatNisab) || 180000
+      roundMoney(store.state.zakatNisab)
     );
     renderZakatEstimator();
     openModal('zakat-modal');
@@ -484,8 +495,9 @@ export function bindWealthEvents() {
       return;
     }
     const { balance, currency } = computeWalletBalances(state)[id];
-    document.getElementById('wallet-move-text').textContent =
-      `"${wallet.name}" has ${formatMoneyIn(balance, currency)} and ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}. Choose a wallet to move them to, so your totals stay right.`;
+    document.getElementById('wallet-move-text').innerHTML = moneyText(
+      `"${wallet.name}" has ${formatMoneyIn(balance, currency)} and ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}. Choose a wallet to move them to, so your totals stay right.`
+    );
     /** @type {HTMLSelectElement} */ (document.getElementById('wallet-move-target')).innerHTML =
       state.wallets
         .filter((w) => w.id !== id)
@@ -708,18 +720,14 @@ export function bindWealthEvents() {
         showToast('Balance already matches!');
         return;
       }
-      store.state.transactions.push({
-        id: uid(),
-        type: diff > 0 ? 'income' : 'expense',
-        amount: Math.abs(diff),
-        date: todayISO(),
-        walletId: wId,
-        category: diff > 0 ? 'Other Income' : 'Other Expense',
-        note: 'Balance adjustment (untracked difference)',
-        tags: [],
-      });
+      // Not an entry: a correction is neither income nor spending, so reports must not count it
+      const undo = snapshotForUndo(['wallets']);
+      info.wallet.openingBalance = roundMoney((Number(info.wallet.openingBalance) || 0) + diff);
       store.commit();
-      showToast(`Adjusted ${info.wallet.name} by ${formatMoneyIn(diff, info.currency, true)}.`);
+      showToast(
+        `Corrected ${info.wallet.name} by ${formatMoneyIn(diff, info.currency, true)}.`,
+        undo
+      );
       return;
     }
 

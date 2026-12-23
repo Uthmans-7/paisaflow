@@ -7,7 +7,7 @@ import { todayISO, uid } from '../domain/dates.js';
 import { buildKhataPaymentTx, buildKhataReminderMessage, iouRemaining } from '../domain/khata.js';
 import { formatMoney, roundMoney } from '../domain/money.js';
 import { store } from '../state/store.js';
-import { closeModal, escapeHTML, openModal, removeWithUndo, showToast } from './dom.js';
+import { closeModal, escapeHTML, moneyText, openModal, removeWithUndo, showToast } from './dom.js';
 
 let currentIouDir = 'lent';
 
@@ -47,7 +47,7 @@ export function renderIousTab() {
         ? `<div class="iou-history">${item.payments
             .map(
               (p) =>
-                `<span class="iou-pay-chip">${escapeHTML(p.date)}: ${escapeHTML(formatMoney(state, p.amount))}${p.note ? ' · ' + escapeHTML(p.note) : ''}</span>`
+                `<span class="iou-pay-chip">${escapeHTML(p.date)}: ${moneyText(formatMoney(state, p.amount))}${p.note ? ' · ' + escapeHTML(p.note) : ''}</span>`
             )
             .join('')}</div>`
         : '';
@@ -61,7 +61,7 @@ export function renderIousTab() {
                   ${item.settled ? 'Settled' : isLent ? 'Owes you' : 'You owe'}
                 </span>
               </div>
-              <div class="item-sub">${escapeHTML(item.note || 'No note')} &middot; ${escapeHTML(item.date)}${paid > 0 && !item.settled ? ` &middot; Paid ${escapeHTML(formatMoney(state, paid))} of ${escapeHTML(formatMoney(state, total))}` : ''}</div>
+              <div class="item-sub">${escapeHTML(item.note || 'No note')} &middot; ${escapeHTML(item.date)}${paid > 0 && !item.settled ? ` &middot; Paid ${moneyText(formatMoney(state, paid))} of ${moneyText(formatMoney(state, total))}` : ''}</div>
             </div>
             <div class="item-actions">
               <strong class="money-val ${isLent ? 'text-in' : 'text-out'}">${escapeHTML(formatMoney(state, item.settled ? total : rem))}</strong>
@@ -93,10 +93,11 @@ export function openIouPayModal(iouId) {
   amtEl.value = String(rem);
   amtEl.max = String(rem);
   /** @type {HTMLInputElement} */ (document.getElementById('iou-pay-date')).value = todayISO();
-  document.getElementById('iou-pay-desc').textContent =
+  document.getElementById('iou-pay-desc').innerHTML = moneyText(
     item.direction === 'lent'
       ? `${item.person} still owes you ${formatMoney(state, rem)} (of ${formatMoney(state, item.amount)}). Enter a partial or full return.`
-      : `You still owe ${item.person} ${formatMoney(state, rem)} (of ${formatMoney(state, item.amount)}). Enter a partial or full payment.`;
+      : `You still owe ${item.person} ${formatMoney(state, rem)} (of ${formatMoney(state, item.amount)}). Enter a partial or full payment.`
+  );
   const wSel = document.getElementById('iou-pay-wallet');
   wSel.innerHTML =
     state.wallets

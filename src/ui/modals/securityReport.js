@@ -4,7 +4,7 @@
  * Backup Safety Nudge, and Local 4-Digit PIN Lock Gate.
  */
 
-import { PIN_SESSION_KEY } from '../../config/constants.js';
+import { PIN_SESSION_KEY, PIN_TRIES_KEY } from '../../config/constants.js';
 import { buildMonthlyReportData } from '../../domain/analytics.js';
 import { todayISO } from '../../domain/dates.js';
 import {
@@ -14,9 +14,15 @@ import {
   getWalletName,
 } from '../../domain/money.js';
 import { store } from '../../state/store.js';
-import { decryptBlobToState, encryptStateToBlob, hashPin } from '../../storage/crypto.js';
+import {
+  decryptBlobToState,
+  encryptStateToBlob,
+  hashPin,
+  pinWaitMs,
+} from '../../storage/crypto.js';
+import { clearReceipts } from '../../storage/receipts.js';
 import { buildEmptyState, buildSampleState, migrateState } from '../../storage/schema.js';
-import { closeModal, downloadFile, escapeHTML, openModal, showToast } from '../dom.js';
+import { closeModal, downloadFile, escapeHTML, moneyText, openModal, showToast } from '../dom.js';
 
 let pinBuffer = '';
 
@@ -96,7 +102,7 @@ export function openReportModal() {
       <div class="report-kpi">
         <span>True Net Worth</span>
         <strong class="money-val">${escapeHTML(formatMoney(state, r.totalNetWorth))}</strong>
-        <span class="item-sub">Khata net: ${escapeHTML(formatMoney(state, r.openLent - r.openBorrowed, true))}</span>
+        <span class="item-sub">Khata net: ${moneyText(formatMoney(state, r.openLent - r.openBorrowed, true))}</span>
       </div>
     </div>
 
@@ -219,25 +225,103 @@ export function updatePinDotsUI(isError = false) {
   });
 }
 
+/** Wrong PINs in a row, saved so that closing the app does not reset them. */
+let pinTries = { wrong: 0, lastAt: 0 };
+
+function readPinTries() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PIN_TRIES_KEY) || 'null');
+    if (saved) pinTries = { wrong: Number(saved.wrong) || 0, lastAt: Number(saved.lastAt) || 0 };
+  } catch {
+    // Storage blocked: keep counting in this session
+  }
+  return pinTries;
+}
+
+function savePinTries(wrong) {
+  pinTries = { wrong, lastAt: Date.now() };
+  try {
+    localStorage.setItem(PIN_TRIES_KEY, JSON.stringify(pinTries));
+  } catch {
+    // Storage blocked: keep counting in this session
+  }
+}
+
+/** @returns {number} milliseconds until the next PIN can be tried */
+function pinWaitLeft() {
+  const { wrong, lastAt } = readPinTries();
+  const wait = pinWaitMs(wrong);
+  // The minimum stops a clock that was moved back from making the wait longer
+  return Math.max(0, Math.min(wait, lastAt + wait - Date.now()));
+}
+
+const PIN_PROMPT = 'Enter your 4-digit PIN to view your finances';
+
+function setPinMessage(text) {
+  const msg = document.getElementById('pin-lock-msg');
+  if (msg) msg.textContent = text;
+}
+
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let pinWaitTimer;
+
+/** Switch the keypad off and count down while there is a wait. */
+function syncPinWait() {
+  clearTimeout(pinWaitTimer);
+  const seconds = Math.ceil(pinWaitLeft() / 1000);
+  /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.pin-key')).forEach(
+    (key) => (key.disabled = seconds > 0)
+  );
+  if (seconds > 0) {
+    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    setPinMessage(`Too many wrong tries. Try again in ${clock}.`);
+    pinWaitTimer = setTimeout(syncPinWait, 1000);
+  } else {
+    setPinMessage(PIN_PROMPT);
+  }
+}
+
+/** @type {HTMLElement | null} what had the focus when the app was locked */
+let focusBeforeLock = null;
+
+/**
+ * Show or hide the lock screen. Everything behind it is inert while it shows, so the keyboard
+ * and screen readers can't reach it either.
+ * @param {boolean} isLocked
+ */
+function showLockScreen(isLocked) {
+  const overlay = document.getElementById('pin-lock-overlay');
+  if (!overlay) return;
+  if (isLocked && overlay.classList.contains('hidden')) {
+    focusBeforeLock = /** @type {HTMLElement | null} */ (document.activeElement);
+  }
+  overlay.classList.toggle('hidden', !isLocked);
+  for (const el of document.body.children) {
+    if (el !== overlay) el.toggleAttribute('inert', isLocked);
+  }
+  if (isLocked) overlay.focus();
+  else focusBeforeLock?.focus();
+}
+
 export function lockApp() {
   if (!store.state.pinHash) return;
   sessionStorage.removeItem(PIN_SESSION_KEY);
   pinBuffer = '';
   updatePinDotsUI(false);
-  const msg = document.getElementById('pin-lock-msg');
-  if (msg) msg.textContent = 'Enter your 4-digit PIN to view your finances';
-  document.getElementById('pin-lock-overlay')?.classList.remove('hidden');
+  showLockScreen(true);
+  syncPinWait();
 }
 
 export function unlockApp() {
   sessionStorage.setItem(PIN_SESSION_KEY, '1');
+  savePinTries(0);
   pinBuffer = '';
   updatePinDotsUI(false);
-  document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+  showLockScreen(false);
 }
 
 export async function handlePinDigit(digit) {
-  if (pinBuffer.length >= 4) return;
+  if (pinBuffer.length >= 4 || pinWaitLeft() > 0) return;
   pinBuffer += String(digit);
   updatePinDotsUI(false);
   if (pinBuffer.length === 4) {
@@ -245,9 +329,13 @@ export async function handlePinDigit(digit) {
     if (h === store.state.pinHash) {
       unlockApp();
     } else {
+      const wrong = readPinTries().wrong + 1;
+      savePinTries(wrong);
       updatePinDotsUI(true);
-      const msg = document.getElementById('pin-lock-msg');
-      if (msg) msg.textContent = 'Incorrect PIN — try again';
+      if (pinWaitLeft() > 0) syncPinWait();
+      else if (pinWaitMs(wrong + 1) > 0)
+        setPinMessage('Incorrect PIN. One more wrong try locks the keypad for 30 seconds.');
+      else setPinMessage('Incorrect PIN — try again');
       setTimeout(() => {
         pinBuffer = '';
         updatePinDotsUI(false);
@@ -465,17 +553,22 @@ export function bindSecurityReportEvents() {
     showToast('Sample data loaded.');
   });
 
-  document.getElementById('wipe-all-btn')?.addEventListener('click', () => {
+  document.getElementById('wipe-all-btn')?.addEventListener('click', async () => {
     if (
       !confirm(
-        'Delete all entries, budgets, bills, and IOUs? This cannot be undone unless you downloaded a backup.'
+        'Delete all entries, budgets, bills, IOUs, and receipt photos? This cannot be undone unless you downloaded a backup, and backups do not include the photos.'
       )
     ) {
       return;
     }
     closeModal('data-modal');
+    store.clearRecoveryCopies();
     store.replaceState(buildEmptyState(store.state.currency, store.state.theme));
-    showToast('All data cleared.');
+    showToast(
+      (await clearReceipts())
+        ? 'All data cleared.'
+        : 'Entries cleared, but the receipt photos could not be removed.'
+    );
   });
 
   document.getElementById('lock-now-btn')?.addEventListener('click', lockApp);

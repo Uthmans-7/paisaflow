@@ -3,8 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { SCHEMA_VERSION } from '../src/config/constants.js';
-import { decryptBlobToState, encryptStateToBlob, hashPin } from '../src/storage/crypto.js';
-import { buildEmptyState, migrateState } from '../src/storage/schema.js';
+import {
+  decryptBlobToState,
+  encryptStateToBlob,
+  hashPin,
+  pinWaitMs,
+} from '../src/storage/crypto.js';
+import { computeWalletBalances } from '../src/domain/ledger.js';
+import {
+  buildEmptyState,
+  buildSampleState,
+  countOwnRows,
+  migrateState,
+  removeSampleData,
+} from '../src/storage/schema.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -155,5 +167,92 @@ describe('App Integrity: DOM IDs & Offline Service Worker Assets', () => {
     assert.equal(isIosSafariNotInstalled(iosSafari, true), false);
     assert.equal(isIosSafariNotInstalled(iosChrome, false), false);
     assert.equal(isIosSafariNotInstalled(androidChrome, false), false);
+  });
+});
+
+describe('PIN guesses', () => {
+  it('waits longer after each wrong PIN from the 5th on', () => {
+    assert.deepEqual(
+      [0, 4, 5, 6, 7, 10, 500].map((n) => pinWaitMs(n) / 1000),
+      [0, 0, 30, 60, 120, 900, 900]
+    );
+  });
+});
+
+describe('Changed backup files', () => {
+  it('keeps code out of the number fields and settings', () => {
+    const code = '5"><img src=x onerror=alert(1)>';
+    const s = migrateState({
+      wallets: [{ id: 'w', name: 'Cash', openingBalance: code }],
+      transactions: [
+        { id: 't', type: 'expense', amount: '250.5', splits: [{ category: 'Food', amount: code }] },
+      ],
+      bills: [{ id: 'b', dueDay: code, amount: code, priceHistory: [{ date: '', amount: code }] }],
+      currency: code,
+      theme: code,
+    });
+    assert.equal(s.transactions[0].amount, 250.5);
+    assert.equal(s.bills[0].dueDay, 1);
+    assert.equal(s.currency, 'PKR');
+    assert.ok(!JSON.stringify(s).includes('onerror'));
+  });
+});
+
+describe('Zakat nisab default', () => {
+  const nisab = (raw) => migrateState({ wallets: [], ...raw }).zakatNisab;
+  it('replaces the old default once and keeps a value the user chose', () => {
+    assert.equal(nisab({ schemaVersion: 2, zakatNisab: 180000 }), 503529);
+    assert.equal(nisab({ schemaVersion: 2, zakatNisab: 175000 }), 175000);
+    assert.equal(nisab({ schemaVersion: SCHEMA_VERSION, zakatNisab: 180000 }), 180000);
+  });
+  it('is converted for another main currency', () => {
+    assert.equal(buildEmptyState('USD').zakatNisab, 1811.26);
+  });
+});
+
+describe('Sample data', () => {
+  it('leaves money in every wallet', () => {
+    for (const { wallet, balance } of Object.values(computeWalletBalances(buildSampleState()))) {
+      assert.ok(balance > 0, `${wallet.name}: ${balance}`);
+    }
+  });
+
+  const tx = { id: 'mine', type: 'expense', amount: 300, walletId: 'w_cash', category: 'Tea' };
+
+  it('goes away without the entries the user added', () => {
+    const demo = buildSampleState();
+    demo.transactions.push(tx);
+    demo.budgets.Tea = { limit: 900, rollover: false };
+    demo.pinHash = 'hash';
+    assert.equal(countOwnRows(demo), 1);
+    const s = removeSampleData(demo);
+    assert.deepEqual(s.transactions, [tx]);
+    assert.deepEqual(Object.keys(s.budgets), ['Tea']);
+    assert.deepEqual(
+      s.wallets.map((w) => [w.id, w.openingBalance]),
+      [['w_cash', 0]]
+    );
+    assert.deepEqual([s.bills, s.goals, s.isDemo, s.pinHash], [[], [], false, 'hash']);
+  });
+
+  it('keeps the balance of a wallet the user corrected', () => {
+    const demo = buildSampleState();
+    demo.transactions.push(tx);
+    const cash = demo.wallets.find((w) => w.id === 'w_cash');
+    cash.openingBalance += 5000;
+    const shown = computeWalletBalances(demo).w_cash.balance;
+    assert.equal(computeWalletBalances(removeSampleData(demo)).w_cash.balance, shown);
+  });
+
+  it('leaves Cash and Bank when the user added nothing', () => {
+    const s = removeSampleData(buildSampleState());
+    assert.deepEqual(s.wallets, buildEmptyState().wallets);
+  });
+
+  it('can tell the user entries apart in sample data saved by an older version', () => {
+    const old = buildSampleState();
+    delete old.demoIds;
+    old.transactions.push({ ...tx, id: 'id_abc12345_xyz' });
+    assert.equal(countOwnRows(migrateState(old)), 1);
   });
 });
