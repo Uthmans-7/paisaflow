@@ -413,8 +413,27 @@ function findMoney(text) {
   return found.filter((x) => x.amount > 0);
 }
 
+const MONEY_MOVED =
+  /\b(?:debited|credited|received|paid|spent|sent|deducted|withdrawn|withdrawal|charged|transferred|deposited|purchased?|used|refund(?:ed)?|revers(?:ed|al)|added to your)\b/i;
+
 /**
- * True for messages that move no money: OTP codes, declined payments and due reminders.
+ * True for adverts: loan offers, lucky draws and discounts.
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isPromotion(text) {
+  // An opening such as "JazzCash: Get 10% cashback on every Rs. 1,000 spent"
+  if (/^(?:[\w ]{2,20}:\s*)?(?:get|win|enjoy|earn|apply|hurry)\b/i.test(text)) return true;
+  return (
+    !MONEY_MOVED.test(text) &&
+    /\b(?:win|offer|apply now|up ?to|instant loan|loan of|lucky draw|prize|discount|promo|eligible|pre-?approved)\b|% (?:off|cashback)/i.test(
+      text
+    )
+  );
+}
+
+/**
+ * True for messages that move no money: OTP codes, adverts, declined payments and due reminders.
  * @param {string} text
  * @returns {boolean}
  */
@@ -424,6 +443,7 @@ function isNotATransaction(text) {
   if (/\b(?:otp|one[- ]time (?:password|pin|passcode|code)|verification code)\b/i.test(body)) {
     return true;
   }
+  if (isPromotion(body)) return true;
   if (/\b(?:refund(?:ed)?|revers(?:ed|al))\b/i.test(body)) return false;
   if (
     /\b(?:declined|failed|unsuccessful|rejected|cancell?ed|insufficient (?:funds|balance)|(?:not|n't) (?:be )?(?:processed|completed|successful))\b/i.test(

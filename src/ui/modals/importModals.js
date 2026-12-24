@@ -299,7 +299,7 @@ function renderSmsPreview() {
   const skipDups = /** @type {HTMLInputElement} */ (document.getElementById('sms-skip-dups'))
     .checked;
 
-  const skippedText = `Skipped ${smsSkippedCount} message${smsSkippedCount === 1 ? '' : 's'} with no payment in ${smsSkippedCount === 1 ? 'it' : 'them'} (such as an OTP, a declined payment or a balance alert).`;
+  const skippedText = `Skipped ${smsSkippedCount} message${smsSkippedCount === 1 ? '' : 's'} with no payment in ${smsSkippedCount === 1 ? 'it' : 'them'} (such as an OTP, an advert, a declined payment or a balance alert).`;
 
   const visible = smsParsedEntries.filter((e) => !(skipDups && e.isDup));
   if (!smsParsedEntries.length) {
