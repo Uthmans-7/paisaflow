@@ -129,3 +129,28 @@ describe('SMS: moves between your own wallets', () => {
     assert.equal(read(wallet, 'w_cash', state).isDup, true);
   });
 });
+
+describe('SMS: entry names', () => {
+  const cases = {
+    'PKR 2,450.00 is debited as KUICKPAY 10012345678 FROM MB from your A/C xxx1234': 'KUICKPAY',
+    'PKR 28,000 received from THUNES 1234567890123456-abcdef to A/C xxx1234': 'THUNES',
+    'You have sent Rs. 200.00 to SAMPLE NAME -03001234567. The fee of this transaction is Rs. 0.00.':
+      'SAMPLE NAME',
+    'PKR 3,200 has been debited from your HBL A/C 1234 at IMTIAZ SUPER MARKET on 14/12/2026':
+      'IMTIAZ SUPER MARKET',
+    'Your HBL debit card 1234 was used for PKR 1,750.00 at PSO PUMP on 16-12-26.': 'PSO PUMP',
+    'Rs. 7,800 paid to K-Electric bill from your easypaisa account': 'K-Electric bill',
+    'Reversal of PKR 1,200 for purchase at DARAZ credited to your A/C xxx1234': 'Refund from DARAZ',
+    'PKR 45.00 SMS alert charges deducted from your A/C xxx1234': 'Bank Charges',
+    'PKR 15,000 cash deposited in your A/C xxx1234 at SAMPLE ROAD BR': 'Cash Deposit',
+    'Profit of PKR 312.40 credited to your A/C xxx1234 on 01-Dec-26': 'Bank Profit',
+    'PKR 85,000 credited to your UBL A/C 1234 as SALARY on 01-DEC-2026': 'SALARY',
+    'Ahmed sent you Rs. 2,000 on NayaPay.': 'Ahmed',
+  };
+  for (const [text, name] of Object.entries(cases)) {
+    it(name, () => assert.equal(read(text).note, name));
+  }
+  it('does not file a payment under Education because of the word "Fee"', () => {
+    assert.equal(read('Rs 500 sent to USMAN. Fee Rs 0.00.').category, 'Other Expense');
+  });
+});

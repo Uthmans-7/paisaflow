@@ -593,6 +593,49 @@ export function smsAmountInWallet(state, { smsAmount, smsCurrency }, walletId) {
 }
 
 /**
+ * Name an entry after the shop or person in the alert, not after the person's own account.
+ * @param {string} text
+ * @param {string} type
+ * @returns {string}
+ */
+function nameFromSMS(text, type) {
+  const isOut = type !== 'income';
+  if (isOut && /\b(?:atm|withdrawn|withdrawal|withdrew)\b/i.test(text)) return 'ATM Withdrawal';
+
+  const sender = text.match(/^(?:[\w ]{2,20}:\s*)?([A-Za-z][A-Za-z ]{1,30}?) sent you\b/i);
+  if (sender) return sender[1];
+
+  const isReversal = /\b(?:refund(?:ed)?|revers(?:ed|al))\b/i.test(text);
+  const words = isReversal
+    ? ['at', 'from', 'by']
+    : isOut
+      ? ['debited as', 'at', 'to', 'merchant:?', 'for', 'received by']
+      : ['from', 'by', 'as', 'for'];
+  const own =
+    /^(?:your|you|my|a\/c|ac|account|acct|iban|card|mobile|x{2,}|\*|pkr|rs\b|\d|atm|(?:hbl|ubl) (?:a\/c|card))/i;
+  const end =
+    '(?=\\s+(?:on|via|using|with|from|to|by|avl|bal|balance|tid|ref|trx|your|a\\/c|account|has|is|credited|debited)\\b|\\s+-?\\(?\\d|\\s+0?\\d*x{2,}|\\s+-|[.,;\\n(]|$)';
+  for (const word of words) {
+    const re = new RegExp(`\\b${word}\\s+(?:the\\s+)?([A-Za-z0-9&'.\\- ]{2,46}?)${end}`, 'gi');
+    for (const m of text.matchAll(re)) {
+      const name = m[1].trim();
+      if (name.length >= 2 && !own.test(name)) return isReversal ? `Refund from ${name}` : name;
+    }
+  }
+
+  if (isReversal) return 'Refund';
+  if (/(?:pkr|rs\.?)\s*[\d,.]+ (?:\w+ ){0,3}charges\b/i.test(text)) return 'Bank Charges';
+  if (/\bcash deposit(?:ed)?\b/i.test(text)) return 'Cash Deposit';
+  if (/\bprofit\b/i.test(text)) return 'Bank Profit';
+  if (/\bsalary\b/i.test(text)) return 'Salary';
+  if (/\bbill\b/i.test(text)) return 'Utility Bill Payment';
+  if (/ibft|raast/i.test(text)) {
+    return isOut ? 'Raast / IBFT Transfer' : 'Raast / IBFT Received';
+  }
+  return text.slice(0, 48).trim();
+}
+
+/**
  * True when a "received" alert is the other half of a transfer: the bank and the wallet both
  * send a message, but the money moved once.
  * @param {any} transfer
@@ -661,20 +704,7 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
   const toWalletId = type === 'expense' ? ownTransferTarget(state, text, walletId) : null;
   if (toWalletId) type = 'transfer';
 
-  let note = '';
-  const merchantMatch = text.match(
-    /\b(?:at|to|from|for|merchant[:\s])\s+([A-Za-z0-9&'.\- ]{2,46}?)(?=\s+(?:on\b|via\b|using\b|with\b|avl\b|bal\b|balance\b|tid\b|ref\b|trx\b|your\b|a\/c\b|account\b|\(\d)|[.,;\n]|$)/i
-  );
-  if (merchantMatch && merchantMatch[1]) {
-    note = merchantMatch[1].trim().replace(/^(?:your|the|a|an)\s+/i, '');
-  }
-  if (!note || note.length < 2) {
-    if (/atm|withdraw/i.test(text)) note = 'ATM Withdrawal';
-    else if (/bill/i.test(text)) note = 'Utility Bill Payment';
-    else if (/ibft|raast/i.test(text)) {
-      note = type === 'income' ? 'Raast / IBFT Received' : 'Raast / IBFT Transfer';
-    } else note = text.slice(0, 48).trim();
-  }
+  let note = nameFromSMS(text, type);
   note = note.charAt(0).toUpperCase() + note.slice(1);
 
   const smsEntry = { smsAmount: main.amount, smsCurrency };
@@ -689,7 +719,9 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     const to = state.wallets.find((w) => w.id === toWalletId);
     note = to?.type === 'Cash' ? 'ATM Withdrawal' : `Moved to ${to?.name}`;
   } else {
-    learned = learnFromNote(state, `${note} ${text}`, type);
+    // The name says more than words such as "fee" in the rest, but the person's own rules win
+    const whole = learnFromNote(state, `${note} ${text.replace(/\bfees?\b/gi, '')}`, type);
+    learned = whole?.source === 'rule' ? whole : learnFromNote(state, note, type) || whole;
     const cats = getCategories(state, type);
     category =
       learned?.category ||
