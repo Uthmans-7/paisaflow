@@ -10,7 +10,9 @@ All notable releases, feature waves, and architecture phases for **PaisaFlow** a
 - An alert goes to the wallet it came from, so Easypaisa and SadaPay no longer land in JazzCash. If the bank it names has no wallet here, the fallback wallet is used.
 - Moves between your own wallets, and ATM cash when there is a Cash wallet, are saved as transfers. The preview has a Transfer type, and the second alert about the same transfer is marked as a duplicate.
 - Entries are named after the shop or person.
-- Expanded automated tests to 138.
+- Tried with 84 made-up messages: prize scams, charges that will apply later and scheduled payments are skipped, Roman Urdu payments are read, and bills, phone load and bank charges get their own names.
+- The preview can show the skipped messages, so a real payment that was missed can be spotted.
+- Expanded automated tests to 224.
 
 ## [QA Fixes: Phone Screens & Smaller Issues] — 2026-12-23
 - Phones: the `+` button sits in the bottom bar and messages show above an open form, so neither covers content. "Print / Save PDF" fits on the report, and entries no longer show coloured corner marks.
