@@ -413,22 +413,20 @@ function findMoney(text) {
   return found.filter((x) => x.amount > 0);
 }
 
+// Words that say the payment already happened, in English and Roman Urdu
 const MONEY_MOVED =
-  /\b(?:debited|credited|received|paid|spent|sent|deducted|withdrawn|withdrawal|charged|transferred|deposited|purchased?|used|refund(?:ed)?|revers(?:ed|al)|added to your)\b/i;
+  /\b(?:debited|credited|received|paid|spent|sent|deducted|withdrawn|withdrawal|withdrew|charged|transferred|deposited|purchased?|used|refund(?:ed)?|revers(?:ed|al)|cashback|profit|salary|moved|executed|got|success(?:ful|fully)|added to your|(?:payment|transfer|transaction) (?:of|to|is|was|has)|bhej\w*|transfer kar|mosool|wusool|jama|(?:tid|trx|txn|ref)\b)/i;
 
 /**
- * True for adverts: loan offers, lucky draws and discounts.
+ * True for adverts and scams: loan offers, prizes and discounts.
  * @param {string} text
  * @returns {boolean}
  */
 function isPromotion(text) {
   // An opening such as "JazzCash: Get 10% cashback on every Rs. 1,000 spent"
   if (/^(?:[\w ]{2,20}:\s*)?(?:get|win|enjoy|earn|apply|hurry)\b/i.test(text)) return true;
-  return (
-    !MONEY_MOVED.test(text) &&
-    /\b(?:win|offer|apply now|up ?to|instant loan|loan of|lucky draw|prize|discount|promo|eligible|pre-?approved)\b|% (?:off|cashback)/i.test(
-      text
-    )
+  return /\b(?:won|jeet\w*|inam|lucky draw|claim your|pre-?approved|instant loan|use code|subscribe now|apply now|and (?:get|win)|call 0?3[\dx]{9}|galti se|by mistake|wapis)\b/i.test(
+    text
   );
 }
 
@@ -440,10 +438,15 @@ function isPromotion(text) {
 function isNotATransaction(text) {
   // Real alerts often end with "Never share your OTP"
   const body = text.replace(/\b(?:never|not|don'?t)\s+(?:ever\s+)?share\b[^.!]*/gi, '');
-  if (/\b(?:otp|one[- ]time (?:password|pin|passcode|code)|verification code)\b/i.test(body)) {
+  if (
+    /\b(?:otp|your code|expires in|use \d{4,8} (?:to|as|for)|one[- ]time (?:password|pin|passcode|code)|verification code)\b/i.test(
+      body
+    )
+  ) {
     return true;
   }
-  if (isPromotion(body)) return true;
+  if (isPromotion(body) || !MONEY_MOVED.test(body)) return true;
+  if (/\b(?:is|has been) scheduled\b/i.test(body)) return true;
   if (/\b(?:refund(?:ed)?|revers(?:ed|al))\b/i.test(body)) return false;
   if (
     /\b(?:declined|failed|unsuccessful|rejected|cancell?ed|insufficient (?:funds|balance)|(?:not|n't) (?:be )?(?:processed|completed|successful))\b/i.test(
@@ -470,7 +473,7 @@ function isIncomingSMS(text) {
     return false; // a shop or biller confirming what the person paid
   }
   const credit = text.search(
-    /\b(?:received|credited|deposited|cashback|refund(?:ed)?|revers(?:ed|al)|salary|incoming|added to your|sent you|(?:transferred|sent) to (?:you\b|your (?:\w+ ){0,3}(?:account|a\/c|wallet)))/i
+    /\b(?:received|credited|deposited|you(?: have|'ve)? got|cashback|refund(?:ed)?|revers(?:ed|al)|salary|incoming|mosool|wusool|jama|added to your|sent you|(?:transferred|sent) to (?:you\b|your (?:\w+ ){0,3}(?:account|a\/c|wallet)))/i
   );
   const debit = text.search(
     /\b(?:debited|spent|paid|sent|transferred|withdrawn|withdrawal|deducted|charged|purchase)\b/i
@@ -542,7 +545,9 @@ function walletFromSMS(state, message, fallbackId, currency) {
   ];
   for (const test of tests) {
     const brand = BRANDS.find(test);
-    if (brand) return walletForBrand(state, brand, currency);
+    if (!brand) continue;
+    // Dollars spent on a local card did not come out of a separate dollar wallet
+    return walletForBrand(state, brand, currency) || (currency === 'PKR' ? null : fallbackId);
   }
   // No name at all, but "A/C", "ATM" or "debit card" means a bank
   const isBank = (/** @type {string} */ id) =>
@@ -594,29 +599,36 @@ export function smsAmountInWallet(state, { smsAmount, smsCurrency }, walletId) {
 
 /**
  * Name an entry after the shop or person in the alert, not after the person's own account.
- * @param {string} text
+ * @param {string} message
  * @param {string} type
  * @returns {string}
  */
-function nameFromSMS(text, type) {
+function nameFromSMS(message, type) {
+  const text = message
+    .replace(/(?:\+?92|\b0)3\d{9}\b/g, ' ') // phone numbers
+    .replace(/\bIBAN [A-Z0-9*]+,?/gi, ' ')
+    .replace(/\s+/g, ' ');
   const isOut = type !== 'income';
   if (isOut && /\b(?:atm|withdrawn|withdrawal|withdrew)\b/i.test(text)) return 'ATM Withdrawal';
 
   const sender = text.match(/^(?:[\w ]{2,20}:\s*)?([A-Za-z][A-Za-z ]{1,30}?) sent you\b/i);
   if (sender) return sender[1];
 
+  const biller = text.match(/\b(?!Your\b|Utility\b)([A-Z][\w-]+(?: [A-Z]\w+)?) (bill|load)\b/);
+  if (isOut && biller) return `${biller[1]} ${biller[2]}`;
+
   const isReversal = /\b(?:refund(?:ed)?|revers(?:ed|al))\b/i.test(text);
   const words = isReversal
     ? ['at', 'from', 'by']
     : isOut
       ? ['debited as', 'at', 'to', 'merchant:?', 'for', 'received by']
-      : ['from', 'by', 'as', 'for'];
+      : ['from', 'sender:?', 'by', 'as', 'for'];
   const own =
-    /^(?:your|you|my|a\/c|ac|account|acct|iban|card|mobile|x{2,}|\*|pkr|rs\b|\d|atm|(?:hbl|ubl) (?:a\/c|card))/i;
+    /^(?:your|you|my|a\/c|ac|account|acct|iban|card|x{2,}|\*|pkr|rs\b|\d|atm|success|(?:hbl|ubl) (?:a\/c|card))/i;
   const end =
-    '(?=\\s+(?:on|via|using|with|from|to|by|avl|bal|balance|tid|ref|trx|your|a\\/c|account|has|is|credited|debited)\\b|\\s+-?\\(?\\d|\\s+0?\\d*x{2,}|\\s+-|[.,;\\n(]|$)';
+    '(?=\\s+(?:on|in|via|using|with|through|from|to|by|avl|bal|balance|tid|ref|trx|your|a\\/c|account|has|is|credited|debited)\\b|\\s+-?\\(?\\d|\\s+0?\\d*x{2,}|\\s+-|[.,;\\n(]|$)';
   for (const word of words) {
-    const re = new RegExp(`\\b${word}\\s+(?:the\\s+)?([A-Za-z0-9&'.\\- ]{2,46}?)${end}`, 'gi');
+    const re = new RegExp(`\\b${word}\\s+(?:the\\s+)?([A-Za-z0-9&'.*\\- ]{2,46}?)${end}`, 'gi');
     for (const m of text.matchAll(re)) {
       const name = m[1].trim();
       if (name.length >= 2 && !own.test(name)) return isReversal ? `Refund from ${name}` : name;
@@ -624,7 +636,15 @@ function nameFromSMS(text, type) {
   }
 
   if (isReversal) return 'Refund';
-  if (/(?:pkr|rs\.?)\s*[\d,.]+ (?:\w+ ){0,3}charges\b/i.test(text)) return 'Bank Charges';
+  if (/\bcashback\b/i.test(text)) return 'Cashback';
+  if (/\btax\b/i.test(text)) return 'Bank Tax';
+  if (
+    /(?:pkr|rs\.?)\s*[\d,.]+ (?:\w+ ){0,3}charges\b|\b(?:card|annual|service|sms|account)\b[\w ]{0,20}\b(?:fee|charges)\b/i.test(
+      text
+    )
+  ) {
+    return 'Bank Charges';
+  }
   if (/\bcash deposit(?:ed)?\b/i.test(text)) return 'Cash Deposit';
   if (/\bprofit\b/i.test(text)) return 'Bank Profit';
   if (/\bsalary\b/i.test(text)) return 'Salary';
@@ -660,13 +680,21 @@ function isOtherHalf(transfer, entry) {
 export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
   const text = String(rawMsg || '')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .filter((part) => !/\bwill (?:apply|be \w+)\b/i.test(part)) // has not happened yet
+    .join(' ');
   if (text.length < 8) return null;
 
   if (isNotATransaction(text)) return null;
   const money = findMoney(text);
   if (money.every((x) => x.isBalance)) return null;
-  const main = money.find((x) => !x.isBalance) || money[0];
+  let main = money.find((x) => !x.isBalance) || money[0];
+  // "$4.99 at Apple (PKR 1,399)": the bank's own rupee amount beats our saved exchange rate
+  const inRupees = money.find((x) => x.currency === 'PKR' && !x.isBalance);
+  if (main.currency !== 'PKR' && inRupees && /[(=]\s*$/.test(text.slice(0, inRupees.index))) {
+    main = inRupees;
+  }
 
   /** @type {'income' | 'expense' | 'transfer'} */
   let type = isIncomingSMS(text) ? 'income' : 'expense';
@@ -700,7 +728,7 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     walletId =
       state.wallets.find((w) => getWalletCurrency(state, w.id) === smsCurrency)?.id || walletId;
   }
-  walletId = walletFromSMS(state, text, walletId, smsCurrency) || walletId;
+  walletId = walletFromSMS(state, text, fallbackWalletId, smsCurrency) || walletId;
   const toWalletId = type === 'expense' ? ownTransferTarget(state, text, walletId) : null;
   if (toWalletId) type = 'transfer';
 

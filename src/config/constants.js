@@ -63,11 +63,11 @@ export const DEFAULT_CATEGORIES = {
 export const KEYWORD_HINTS = {
   expense: [
     {
-      re: /\b(chai|tea|coffee|lunch|dinner|breakfast|paratha|biryani|burger|pizza|shawarma|cafe|foodpanda|kfc|mcd|restaurant|snack|takeout)\b/i,
+      re: /\b(chai|tea|coffee|lunch|dinner|breakfast|paratha|biryani|burger|pizza|shawarma|cafe|foodpanda|kfc|mcd|mcdonald'?s|restaurant|snack|takeout)\b/i,
       cat: 'Food & Dining',
     },
     {
-      re: /\b(grocery|groceries|mart|milk|bread|eggs|fruit|veg|sabzi|imtiaz|naheed|alfatah|metro|supermarket)\b/i,
+      re: /\b(grocery|groceries|mart|milk|bread|eggs|fruit|veg|sabzi|imtiaz|naheed|alfatah|carrefour|metro|supermarket)\b/i,
       cat: 'Groceries',
     },
     {
