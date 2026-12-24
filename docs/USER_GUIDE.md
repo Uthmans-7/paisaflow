@@ -41,6 +41,8 @@ Tap any pinned chip (*Chai*, *Office Lunch*, *Fuel Refill*) to log instantly wit
 ### Pakistani Bank & Wallet SMS Parser
 Tap **`Paste SMS`** on Overview or Ledger and paste one or multiple alerts from **JazzCash, EasyPaisa, SadaPay, NayaPay, Meezan Bank, HBL, UBL, Alfalah**, etc.:
 - Auto-extracts amount, debit/credit, date, matching wallet, and merchant.
+- Skips OTPs, adverts, declined payments and balance alerts.
+- Saves moves between your own wallets, and ATM cash, as a **Transfer**, so they don't count as spending. Check the "To" wallet in the preview.
 - Runs your **Auto-Rules** (`"foodpanda" → Food & Dining`, `"upwork" → Freelance`) and skips duplicates.
 - Imported entries are tagged **`Needs Review`** so you can approve them in one tap inside the Ledger.
 
