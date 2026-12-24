@@ -503,8 +503,9 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
   );
   const rawDate = dm1?.[1] || dm3?.[1] || dm4?.[1] || dm2?.[1];
   if (rawDate) {
-    const fixed2yr = rawDate.replace(/([-/\s])(\d{2})$/, '$120$2');
-    date = normalizeCSVDate(fixed2yr);
+    // "18-12-26" has a short year, but "2026-12-18" ends with the day
+    const fullYear = dm1 ? rawDate : rawDate.replace(/([-/\s])(\d{2})$/, '$120$2');
+    date = normalizeCSVDate(fullYear);
   }
 
   let walletId = fallbackWalletId || state.wallets[0]?.id;
