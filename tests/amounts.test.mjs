@@ -55,7 +55,7 @@ describe('Bug 7: SMS amount, direction and currency', () => {
     ['Rs. 1,200 transferred to Sara.', 'expense', 1200],
     ['PKR 500 debited from your account and credited to Ali.', 'expense', 500],
     ['Your payment of PKR 3,000 has been received by K-Electric.', 'expense', 3000],
-    ['5,000 PKR withdrawn at ATM', 'expense', 5000],
+    ['5,000 PKR withdrawn at ATM', 'transfer', 5000],
   ];
   for (const [text, type, amount] of cases) {
     it(text, () => {

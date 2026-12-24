@@ -518,12 +518,19 @@ function walletForBrand(state, brand, currency) {
  * Find the wallet an alert belongs to. The sender and "your HBL account" say more than a name
  * after "to" or "from", which can be the other person's bank.
  * @param {any} state
- * @param {string} text
+ * @param {string} message
  * @param {string} fallbackId
  * @param {string} currency
  * @returns {string | null}
  */
-function walletFromSMS(state, text, fallbackId, currency) {
+function walletFromSMS(state, message, fallbackId, currency) {
+  // In "from your A/C to your JazzCash wallet" the message belongs to the first one
+  const text = /\bfrom your\b/i.test(message)
+    ? message.replace(
+        /\bto your .{3,40}?(?:wallet|account|a\/c|(?=\s(?:on|at|via|from)\b)|(?=[.,;]|$))/i,
+        ''
+      )
+    : message;
   const near = isIncomingSMS(text) ? 'to|into' : 'from';
   /** @type {Array<(b: { re: RegExp, sender?: string }) => boolean>} */
   const tests = [
@@ -548,6 +555,31 @@ function walletFromSMS(state, text, fallbackId, currency) {
 }
 
 /**
+ * When the money only moved between the person's own wallets, find the wallet it went to:
+ * "from your A/C to your JazzCash wallet", or cash taken out of an ATM.
+ * @param {any} state
+ * @param {string} text
+ * @param {string} fromId
+ * @returns {string | null}
+ */
+function ownTransferTarget(state, text, fromId) {
+  let toId = null;
+  const to = text.match(/\bto your (?:own )?([^.,;]{3,40})/i);
+  if (to && /\bfrom your\b/i.test(text)) {
+    const brand = BRANDS.find((b) => new RegExp(`^(?:${b.re.source})`, 'i').test(to[1]));
+    toId = (brand && state.wallets.find((w) => brand.re.test(w.name))?.id) || null;
+  } else if (
+    /\b(?:withdrawn|withdrawal|withdrew)\b/i.test(text) &&
+    !/\b(?:charges?|fee) (?:of|deducted|debited)\b/i.test(text)
+  ) {
+    const cash = state.wallets.filter((w) => w.type === 'Cash');
+    if (cash.length === 1) toId = cash[0].id;
+  }
+  const sameCurrency = getWalletCurrency(state, toId || '') === getWalletCurrency(state, fromId);
+  return toId && toId !== fromId && sameCurrency ? toId : null;
+}
+
+/**
  * Value of a parsed alert in a wallet's own currency, using the saved exchange rates.
  * @param {any} state
  * @param {{ smsAmount: number, smsCurrency: string }} entry
@@ -558,6 +590,21 @@ export function smsAmountInWallet(state, { smsAmount, smsCurrency }, walletId) {
   const walletCur = getWalletCurrency(state, walletId);
   const amount = convertCurrency(smsAmount, smsCurrency, walletCur, state.fxRates);
   return walletCur === smsCurrency ? amount : Math.round(amount * 100) / 100;
+}
+
+/**
+ * True when a "received" alert is the other half of a transfer: the bank and the wallet both
+ * send a message, but the money moved once.
+ * @param {any} transfer
+ * @param {{ type: string, walletId?: string }} entry
+ * @returns {boolean}
+ */
+function isOtherHalf(transfer, entry) {
+  return (
+    transfer.type === 'transfer' &&
+    entry.type === 'income' &&
+    transfer.toWalletId === entry.walletId
+  );
 }
 
 /**
@@ -578,7 +625,8 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
   if (money.every((x) => x.isBalance)) return null;
   const main = money.find((x) => !x.isBalance) || money[0];
 
-  const type = isIncomingSMS(text) ? 'income' : 'expense';
+  /** @type {'income' | 'expense' | 'transfer'} */
+  let type = isIncomingSMS(text) ? 'income' : 'expense';
 
   let date = todayISO();
   const dm1 = text.match(/\b(\d{4}[-/]\d{1,2}[-/]\d{1,2})\b/);
@@ -610,6 +658,8 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
       state.wallets.find((w) => getWalletCurrency(state, w.id) === smsCurrency)?.id || walletId;
   }
   walletId = walletFromSMS(state, text, walletId, smsCurrency) || walletId;
+  const toWalletId = type === 'expense' ? ownTransferTarget(state, text, walletId) : null;
+  if (toWalletId) type = 'transfer';
 
   let note = '';
   const merchantMatch = text.match(
@@ -633,15 +683,25 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     note += ` (${formatMoneyIn(main.amount, smsCurrency)})`;
   }
 
-  const learned = learnFromNote(state, `${note} ${text}`, type);
-  const cats = getCategories(state, type);
-  const category =
-    learned?.category ||
-    cats[cats.length - 1] ||
-    (type === 'income' ? 'Other Income' : 'Other Expense');
+  let learned = null;
+  let category = 'Transfer';
+  if (type === 'transfer') {
+    const to = state.wallets.find((w) => w.id === toWalletId);
+    note = to?.type === 'Cash' ? 'ATM Withdrawal' : `Moved to ${to?.name}`;
+  } else {
+    learned = learnFromNote(state, `${note} ${text}`, type);
+    const cats = getCategories(state, type);
+    category =
+      learned?.category ||
+      cats[cats.length - 1] ||
+      (type === 'income' ? 'Other Income' : 'Other Expense');
+  }
 
   const isDup = (state.transactions || []).some(
-    (t) => t.date === date && t.type === type && Math.abs(Number(t.amount) - amount) < 0.01
+    (t) =>
+      t.date === date &&
+      Math.abs(Number(t.amount) - amount) < 0.01 &&
+      (t.type === type || isOtherHalf(t, { type, walletId }))
   );
 
   return {
@@ -653,6 +713,7 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     ...smsEntry,
     date,
     walletId,
+    ...(toWalletId ? { toWalletId } : {}),
     category,
     note,
     tags: ['sms'],
@@ -693,7 +754,14 @@ export function splitSMSBlock(rawText) {
  * @returns {any[]}
  */
 export function parseBankSMSBlock(state, rawText, fallbackWalletId) {
-  return splitSMSBlock(rawText)
+  const entries = splitSMSBlock(rawText)
     .map((c) => parseSingleBankSMS(state, c, fallbackWalletId))
     .filter(Boolean);
+  entries.forEach((e) => {
+    if (entries.some((t) => isOtherHalf(t, e) && t.date === e.date && t.amount === e.amount)) {
+      e.isDup = true;
+      e.selected = false;
+    }
+  });
+  return entries;
 }

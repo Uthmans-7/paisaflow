@@ -90,3 +90,42 @@ describe('SMS: the right wallet', () => {
     assert.equal(read('PKR 45 deducted from your A/C xxx1234', 'w_hbl').walletId, 'w_hbl');
   });
 });
+
+describe('SMS: moves between your own wallets', () => {
+  const bank =
+    'PKR 20,000.00 transferred from your A/C xxx1234 to your JazzCash wallet on 21-Dec-26';
+  const wallet =
+    'JazzCash: You have received Rs 20,000.00 on 21-Dec-26. Your balance is Rs 24,000.';
+
+  it('saves a transfer, not spending', () => {
+    const e = read(bank, 'w_meezan');
+    assert.deepEqual(
+      [e.type, e.walletId, e.toWalletId, e.category],
+      ['transfer', 'w_meezan', 'w_jazz', 'Transfer']
+    );
+  });
+  it('moves ATM cash into the Cash wallet', () => {
+    const e = read('HBL: PKR 5,000 withdrawn from ATM on 21-Dec-26.');
+    assert.deepEqual([e.type, e.walletId, e.toWalletId], ['transfer', 'w_hbl', 'w_cash']);
+  });
+  it('keeps an ATM withdrawal as spending when there is no Cash wallet', () => {
+    const state = stateWith(['w_hbl', 'w_jazz']);
+    assert.equal(read('HBL: PKR 5,000 withdrawn from ATM.', 'w_hbl', state).type, 'expense');
+  });
+  it('keeps money sent to someone else as spending', () => {
+    assert.equal(read('PKR 5,000 sent to ALI JazzCash from your HBL A/C 1234.').type, 'expense');
+  });
+  it('counts the move once when both alerts are pasted, or the transfer is already saved', () => {
+    const state = stateWith();
+    const both = parseBankSMSBlock(state, `${wallet}\n\n${bank}`, 'w_meezan');
+    assert.deepEqual(
+      both.map((e) => [e.type, e.isDup]),
+      [
+        ['income', true],
+        ['transfer', false],
+      ]
+    );
+    state.transactions = [both[1]];
+    assert.equal(read(wallet, 'w_cash', state).isDup, true);
+  });
+});

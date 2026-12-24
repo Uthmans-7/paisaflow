@@ -292,6 +292,40 @@ export function openSmsModal() {
   openModal('sms-modal');
 }
 
+/**
+ * Other wallets an SMS entry can be moved to. Same currency only, so one amount fits both.
+ * @param {any} entry
+ * @returns {any[]}
+ */
+function transferTargets(entry) {
+  const cur = getWalletCurrency(store.state, entry.walletId);
+  return store.state.wallets.filter(
+    (w) => w.id !== entry.walletId && getWalletCurrency(store.state, w.id) === cur
+  );
+}
+
+/**
+ * Change an SMS entry's type and keep its category and target wallet in step.
+ * @param {any} entry
+ * @param {string} type
+ */
+function setSmsType(entry, type) {
+  if (type === 'transfer') {
+    const targets = transferTargets(entry);
+    if (!targets.length) {
+      showToast('Add another wallet in the same currency to record a transfer.');
+      return;
+    }
+    if (!targets.some((w) => w.id === entry.toWalletId)) entry.toWalletId = targets[0].id;
+    entry.category = 'Transfer';
+  } else {
+    delete entry.toWalletId;
+    const cats = getCategories(store.state, type);
+    if (!cats.includes(entry.category)) entry.category = cats[0];
+  }
+  entry.type = type;
+}
+
 function renderSmsPreview() {
   const sumEl = document.getElementById('sms-preview-summary');
   const wrap = document.getElementById('sms-preview-wrap');
@@ -327,7 +361,7 @@ function renderSmsPreview() {
   wrap.innerHTML = `
     <table class="csv-table">
       <thead>
-        <tr><th>Use</th><th>Date</th><th>Type</th><th>Amount</th><th>Wallet</th><th>Category</th><th>Merchant / Note</th></tr>
+        <tr><th>Use</th><th>Date</th><th>Type</th><th>Amount</th><th>Wallet</th><th>Category / To</th><th>Merchant / Note</th></tr>
       </thead>
       <tbody>
         ${visible
@@ -338,12 +372,16 @@ function renderSmsPreview() {
                   `<option value="${escapeHTML(c)}" ${c === e.category ? 'selected' : ''}>${escapeHTML(c)}</option>`
               )
               .join('');
-            const walOpts = store.state.wallets
-              .map(
-                (w) =>
-                  `<option value="${escapeHTML(w.id)}" ${w.id === e.walletId ? 'selected' : ''}>${escapeHTML(w.name)}</option>`
-              )
-              .join('');
+            const walletOptions = (/** @type {any[]} */ list, /** @type {string} */ picked) =>
+              list
+                .map(
+                  (w) =>
+                    `<option value="${escapeHTML(w.id)}" ${w.id === picked ? 'selected' : ''}>${escapeHTML(w.name)}</option>`
+                )
+                .join('');
+            const isTransfer = e.type === 'transfer';
+            const sign = isTransfer ? '' : e.type === 'income' ? '+' : '-';
+            const tone = isTransfer ? '' : e.type === 'income' ? 'text-in' : 'text-out';
             return `
               <tr>
                 <td><input type="checkbox" data-sms-toggle="${e.id}" ${e.selected ? 'checked' : ''} /></td>
@@ -352,11 +390,16 @@ function renderSmsPreview() {
                   <select class="select sms-cell-select" data-sms-type="${e.id}">
                     <option value="expense" ${e.type === 'expense' ? 'selected' : ''}>Expense (-)</option>
                     <option value="income" ${e.type === 'income' ? 'selected' : ''}>Income (+)</option>
+                    <option value="transfer" ${isTransfer ? 'selected' : ''}>Transfer</option>
                   </select>
                 </td>
-                <td class="money-val ${e.type === 'income' ? 'text-in' : 'text-out'}">${e.type === 'income' ? '+' : '-'}${escapeHTML(formatMoneyIn(e.amount, getWalletCurrency(store.state, e.walletId)))}</td>
-                <td><select class="select sms-cell-select" data-sms-wallet="${e.id}">${walOpts}</select></td>
-                <td><select class="select sms-cell-select" data-sms-cat="${e.id}">${catOpts}</select></td>
+                <td class="money-val ${tone}">${sign}${escapeHTML(formatMoneyIn(e.amount, getWalletCurrency(store.state, e.walletId)))}</td>
+                <td><select class="select sms-cell-select" data-sms-wallet="${e.id}">${walletOptions(store.state.wallets, e.walletId)}</select></td>
+                <td>${
+                  isTransfer
+                    ? `<select class="select sms-cell-select" data-sms-to="${e.id}" aria-label="To wallet">${walletOptions(transferTargets(e), e.toWalletId)}</select>`
+                    : `<select class="select sms-cell-select" data-sms-cat="${e.id}">${catOpts}</select>`
+                }</td>
                 <td>${escapeHTML(e.note)}${e.isDup ? ' <span class="status-pill warn">Dup</span>' : ''}</td>
               </tr>
             `;
@@ -627,11 +670,7 @@ export function bindImportModalEvents() {
     const typeSel = target.closest('[data-sms-type]');
     if (typeSel) {
       const entry = smsParsedEntries.find((x) => x.id === typeSel.getAttribute('data-sms-type'));
-      if (entry) {
-        entry.type = /** @type {HTMLSelectElement} */ (typeSel).value;
-        const cats = getCategories(store.state, entry.type);
-        if (!cats.includes(entry.category)) entry.category = cats[0];
-      }
+      if (entry) setSmsType(entry, /** @type {HTMLSelectElement} */ (typeSel).value);
       renderSmsPreview();
       return;
     }
@@ -641,8 +680,17 @@ export function bindImportModalEvents() {
       if (entry) {
         entry.walletId = /** @type {HTMLSelectElement} */ (walSel).value;
         entry.amount = smsAmountInWallet(store.state, entry, entry.walletId);
+        if (entry.type === 'transfer') {
+          setSmsType(entry, transferTargets(entry).length ? 'transfer' : 'expense');
+        }
         renderSmsPreview();
       }
+      return;
+    }
+    const toSel = target.closest('[data-sms-to]');
+    if (toSel) {
+      const entry = smsParsedEntries.find((x) => x.id === toSel.getAttribute('data-sms-to'));
+      if (entry) entry.toWalletId = /** @type {HTMLSelectElement} */ (toSel).value;
       return;
     }
     const catSel = target.closest('[data-sms-cat]');
@@ -663,6 +711,7 @@ export function bindImportModalEvents() {
         amount: e.amount,
         date: e.date,
         walletId: e.walletId,
+        ...(e.type === 'transfer' ? { toWalletId: e.toWalletId } : {}),
         category: e.category,
         note: e.note,
         tags: [...(e.tags || ['sms'])],
