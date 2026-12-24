@@ -4,6 +4,14 @@ All notable releases, feature waves, and architecture phases for **PaisaFlow** a
 
 ---
 
+## [SMS Reading] — 2026-12-24
+- Dates such as `2026-12-18` keep their day (they were all saved as the 20th).
+- Adverts, loan offers and lucky draws are skipped.
+- An alert goes to the wallet it came from, so Easypaisa and SadaPay no longer land in JazzCash. If the bank it names has no wallet here, the fallback wallet is used.
+- Moves between your own wallets, and ATM cash when there is a Cash wallet, are saved as transfers. The preview has a Transfer type, and the second alert about the same transfer is marked as a duplicate.
+- Entries are named after the shop or person.
+- Expanded automated tests to 138.
+
 ## [QA Fixes: Phone Screens & Smaller Issues] — 2026-12-23
 - Phones: the `+` button sits in the bottom bar and messages show above an open form, so neither covers content. "Print / Save PDF" fits on the report, and entries no longer show coloured corner marks.
 - Entries: a new split starts empty, "Split with Friend" asks for a missing name or share, and a copied entry no longer shows a receipt it doesn't have.
