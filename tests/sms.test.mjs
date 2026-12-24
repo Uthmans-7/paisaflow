@@ -55,3 +55,38 @@ describe('SMS: adverts are not spending', () => {
     assert.equal(read('Cashback of PKR 100 added to your JazzCash account.').type, 'income');
   });
 });
+
+describe('SMS: the right wallet', () => {
+  const cases = [
+    [
+      'Trx ID 1234567890. You have sent Rs. 20000.00 to SAMPLE NAME -03001234567. New Easypaisa account balance is Rs. 51229.62.',
+      'w_easy',
+    ],
+    ['You spent PKR 1,250 at FOODPANDA with your SadaPay card.', 'w_sada'],
+    ['Rs. 700 received in your Easy Paisa account from BILAL.', 'w_easy'],
+    ['HBL: PKR 5,000 sent to SANA, Meezan Bank.', 'w_hbl'],
+    ['PKR 5,000 sent to SANA JazzCash from your HBL A/C 1234.', 'w_hbl'],
+    ['8079: PKR 2,450.00 is debited as KUICKPAY FROM MB from your A/C xxx1234.', 'w_meezan'],
+    ['PKR 15,000.00 cash deposited in your Meezan Bank A/C xxx1234.', 'w_meezan'],
+  ];
+  for (const [text, wallet] of cases) {
+    it(text, () => assert.equal(read(text).walletId, wallet));
+  }
+  it("does not take the other person's bank as yours", () => {
+    const text = 'PKR 5,000 sent to SANA JazzCash from your A/C 1234.';
+    assert.equal(read(text, 'w_hbl').walletId, 'w_hbl');
+    assert.equal(read('Rs. 2,500 sent to Ali Ahmad via JazzCash.').walletId, 'w_jazz');
+  });
+  it('uses the picked wallet when a named bank has no wallet here', () => {
+    const state = stateWith(['w_cash', 'w_jazz', 'w_hbl']);
+    assert.equal(read('Easypaisa: Rs. 500 sent to ALI.', 'w_cash', state).walletId, 'w_cash');
+  });
+  it('knows a bank message without a name when there is only one bank', () => {
+    const state = stateWith(['w_cash', 'w_meezan', 'w_jazz']);
+    const text = 'PKR 312.40 credited to your A/C xxx1234 on 01-Dec-26';
+    assert.equal(read(text, 'w_cash', state).walletId, 'w_meezan');
+  });
+  it('keeps the picked wallet when several banks fit', () => {
+    assert.equal(read('PKR 45 deducted from your A/C xxx1234', 'w_hbl').walletId, 'w_hbl');
+  });
+});

@@ -479,6 +479,74 @@ function isIncomingSMS(text) {
   return credit >= 0 || (debit < 0 && /\bcredit of\b|\bcr\b/i.test(text));
 }
 
+/** Banks and mobile wallets by the names people and SMS use, plus the short codes they send from. */
+const BRANDS = [
+  { re: /jazz ?cash/i, mobile: true, sender: '8558' },
+  { re: /easy ?paisa/i, mobile: true, sender: '3737' },
+  { re: /sada ?pay/i, mobile: true },
+  { re: /naya ?pay/i, mobile: true },
+  { re: /\bmeezan\b/i, sender: '8079' },
+  { re: /\b(?:hbl|habib bank)\b/i, sender: '14250|4250' },
+  { re: /\b(?:ubl|united bank)\b/i },
+  { re: /\b(?:bank )?al ?falah\b/i },
+  { re: /\bmcb\b/i },
+  { re: /\b(?:abl|allied bank)\b/i },
+  { re: /\bfaysal\b/i },
+  { re: /\baskari\b/i },
+  { re: /\b(?:scb|standard chartered)\b/i },
+];
+
+/**
+ * The person's wallet for a brand: one with its name, or the only unnamed wallet of that kind.
+ * @param {any} state
+ * @param {{ re: RegExp, mobile?: boolean }} brand
+ * @param {string} currency preferred when two wallets have the same name
+ * @returns {string | null}
+ */
+function walletForBrand(state, brand, currency) {
+  const named = state.wallets.filter((w) => brand.re.test(w.name));
+  const best = named.find((w) => getWalletCurrency(state, w.id) === currency) || named[0];
+  if (best) return best.id;
+  const kind = brand.mobile ? 'Mobile Wallet' : 'Bank';
+  const unnamed = state.wallets.filter(
+    (w) => w.type === kind && !BRANDS.some((b) => b.re.test(w.name))
+  );
+  return unnamed.length === 1 ? unnamed[0].id : null;
+}
+
+/**
+ * Find the wallet an alert belongs to. The sender and "your HBL account" say more than a name
+ * after "to" or "from", which can be the other person's bank.
+ * @param {any} state
+ * @param {string} text
+ * @param {string} fallbackId
+ * @param {string} currency
+ * @returns {string | null}
+ */
+function walletFromSMS(state, text, fallbackId, currency) {
+  const near = isIncomingSMS(text) ? 'to|into' : 'from';
+  /** @type {Array<(b: { re: RegExp, sender?: string }) => boolean>} */
+  const tests = [
+    (b) => !!b.sender && new RegExp(`^(?:from:?\\s*)?(?:${b.sender})\\b\\s*[:-]`, 'i').test(text),
+    (b) => new RegExp(`^(?:${b.re.source})(?: bank)?\\s*[:-]`, 'i').test(text),
+    (b) => new RegExp(`\\byour (?:new )?(?:${b.re.source})`, 'i').test(text),
+    (b) => new RegExp(`(?<!\\b(?:to|from)\\b[^.]{0,40})(?:${b.re.source})`, 'i').test(text),
+    (b) => new RegExp(`\\b(?:via|using|with|${near}) (?:${b.re.source})`, 'i').test(text),
+  ];
+  for (const test of tests) {
+    const brand = BRANDS.find(test);
+    if (brand) return walletForBrand(state, brand, currency);
+  }
+  // No name at all, but "A/C", "ATM" or "debit card" means a bank
+  const isBank = (/** @type {string} */ id) =>
+    state.wallets.find((w) => w.id === id)?.type === 'Bank';
+  if (/\b(?:bank|atm|(?:debit|credit) card|a\/c|iban)\b/i.test(text) && !isBank(fallbackId)) {
+    const banks = state.wallets.filter((w) => w.type === 'Bank');
+    if (banks.length === 1) return banks[0].id;
+  }
+  return null;
+}
+
 /**
  * Value of a parsed alert in a wallet's own currency, using the saved exchange rates.
  * @param {any} state
@@ -541,44 +609,7 @@ export function parseSingleBankSMS(state, rawMsg, fallbackWalletId) {
     walletId =
       state.wallets.find((w) => getWalletCurrency(state, w.id) === smsCurrency)?.id || walletId;
   }
-  const lower = text.toLowerCase();
-  const brandHints = [
-    'sadapay',
-    'nayapay',
-    'easypaisa',
-    'jazzcash',
-    'meezan',
-    'hbl',
-    'ubl',
-    'alfalah',
-    'mcb',
-    'faysal',
-    'askari',
-    'scb',
-    'bank',
-    'cash',
-    'atm',
-    'card',
-  ];
-  for (const hint of brandHints) {
-    if (lower.includes(hint)) {
-      const hit = state.wallets.find(
-        (w) =>
-          w.name.toLowerCase().includes(hint) ||
-          (hint === 'bank' && w.type === 'Bank') ||
-          ((hint === 'jazzcash' ||
-            hint === 'easypaisa' ||
-            hint === 'sadapay' ||
-            hint === 'nayapay') &&
-            w.type === 'Mobile Wallet') ||
-          (hint === 'atm' && w.type === 'Bank')
-      );
-      if (hit) {
-        walletId = hit.id;
-        break;
-      }
-    }
-  }
+  walletId = walletFromSMS(state, text, walletId, smsCurrency) || walletId;
 
   let note = '';
   const merchantMatch = text.match(
